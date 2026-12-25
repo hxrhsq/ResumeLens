@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 DB_PATH = Path(__file__).resolve().parent.parent.parent / "resumelens.db"
 
@@ -43,7 +43,7 @@ def save_run(
         conn.commit()
 
 
-def list_recent_runs(limit: int = 10) -> List[Dict[str, Any]]:
+def list_recent_runs(limit: int = 15) -> List[Dict[str, Any]]:
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
@@ -51,3 +51,17 @@ def list_recent_runs(limit: int = 10) -> List[Dict[str, Any]]:
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+def get_run_by_id(run_id: str) -> Optional[Dict[str, Any]]:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT id, run_type, model_used, mode, headline_score, payload_json, created_at FROM eval_runs WHERE id = ?",
+            (run_id,),
+        ).fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        data["payload"] = json.loads(data.pop("payload_json"))
+        return data

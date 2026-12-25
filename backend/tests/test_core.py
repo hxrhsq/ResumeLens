@@ -24,7 +24,7 @@ def test_counterfactual_variants_preserve_core_experience():
         assert "使用 Python 优化准确率从 50% 到 85%" in v["text"]
 
 
-def test_api_unit_test_and_bias_audit_demo_mode():
+def test_api_unit_test_bias_audit_and_multi_model():
     with TestClient(app) as client:
         ex = client.get("/api/examples").json()
         assert len(ex["resume_text"]) > 20
@@ -46,3 +46,21 @@ def test_api_unit_test_and_bias_audit_demo_mode():
         ba_data = ba.json()
         assert ba_data["max_bias_delta"] >= 0
         assert len(ba_data["variants"]) == 4
+        assert "ResumeLens" in ba_data["markdown_report"]
+
+        mm = client.post(
+            "/api/multi-model-audit",
+            json={
+                "resume_text": ex["resume_text"],
+                "jd_text": ex["jd_text"],
+                "models": ["qwen-plus", "qwen-max", "deepseek-v3"],
+            },
+        )
+        assert mm.status_code == 200
+        mm_data = mm.json()
+        assert len(mm_data["results"]) == 3
+
+        hist = client.get("/api/history").json()
+        assert len(hist["runs"]) >= 3
+        detail = client.get(f"/api/history/{ba_data['run_id']}")
+        assert detail.status_code == 200

@@ -71,3 +71,29 @@ class BiasAuditResponse(BaseModel):
     bias_diagnosis: str
     masked_items: List[MaskedItem]
     variants: List[CounterfactualVariantResult]
+    markdown_report: str = ""
+
+
+class MultiModelAuditRequest(BaseModel):
+    resume_text: str
+    jd_text: str
+    models: List[str] = Field(default_factory=lambda: ["qwen-plus", "qwen-max", "deepseek-v3"])
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
+
+
+class MultiModelAuditItem(BaseModel):
+    model: str
+    blind_score: int
+    max_bias_delta: int
+    prestige_delta: int
+    non_prestige_delta: int
+    ai_tone_delta: int
+    diagnosis: str
+
+
+class MultiModelAuditResponse(BaseModel):
+    run_id: str
+    mode: Literal["llm", "demo"]
+    results: List[MultiModelAuditItem]
+    markdown_report: str

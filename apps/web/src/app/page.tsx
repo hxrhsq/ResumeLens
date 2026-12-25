@@ -13,6 +13,10 @@ import {
   Settings,
   Sparkles,
   EyeOff,
+  Download,
+  Copy,
+  History,
+  Layers,
 } from "lucide-react";
 
 interface MaskedItem {
@@ -61,6 +65,33 @@ interface BiasAuditResponse {
   bias_diagnosis: string;
   masked_items: MaskedItem[];
   variants: CounterfactualVariant[];
+  markdown_report: string;
+}
+
+interface MultiModelAuditItem {
+  model: string;
+  blind_score: number;
+  max_bias_delta: number;
+  prestige_delta: number;
+  non_prestige_delta: number;
+  ai_tone_delta: number;
+  diagnosis: string;
+}
+
+interface MultiModelAuditResponse {
+  run_id: string;
+  mode: "llm" | "demo";
+  results: MultiModelAuditItem[];
+  markdown_report: string;
+}
+
+interface HistoryRunSummary {
+  id: string;
+  run_type: string;
+  model_used: string;
+  mode: string;
+  headline_score: number;
+  created_at: string;
 }
 
 export default function HomePage() {
@@ -75,17 +106,36 @@ export default function HomePage() {
     "https://dashscope.aliyuncs.com/compatible-mode/v1"
   );
   const [model, setModel] = useState("qwen-plus");
-
-  const [activeTab, setActiveTab] = useState<"unit-test" | "bias-audit">(
-    "unit-test"
+  const [multiModelsInput, setMultiModelsInput] = useState(
+    "qwen-plus, qwen-max, deepseek-v3"
   );
+
+  const [activeTab, setActiveTab] = useState<
+    "unit-test" | "bias-audit" | "multi-model"
+  >("unit-test");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
 
   const [unitTestResult, setUnitTestResult] =
     useState<UnitTestResponse | null>(null);
   const [biasAuditResult, setBiasAuditResult] =
     useState<BiasAuditResponse | null>(null);
+  const [multiModelResult, setMultiModelResult] =
+    useState<MultiModelAuditResponse | null>(null);
+  const [historyRuns, setHistoryRuns] = useState<HistoryRunSummary[]>([]);
+
+  const fetchHistory = async () => {
+    try {
+      const res = await fetch("/api/history");
+      if (res.ok) {
+        const data = await res.json();
+        setHistoryRuns(data.runs || []);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const loadExamples = async () => {
     setError(null);
@@ -102,7 +152,28 @@ export default function HomePage() {
 
   useEffect(() => {
     loadExamples();
+    fetchHistory();
   }, []);
+
+  const handleLoadHistoryRun = async (runId: string) => {
+    try {
+      const res = await fetch(`/api/history/${runId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.run_type === "unit_test") {
+        setUnitTestResult(data.payload);
+        setActiveTab("unit-test");
+      } else if (data.run_type === "bias_audit") {
+        setBiasAuditResult(data.payload);
+        setActiveTab("bias-audit");
+      } else if (data.run_type === "multi_model_audit") {
+        setMultiModelResult(data.payload);
+        setActiveTab("multi-model");
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -168,6 +239,7 @@ export default function HomePage() {
       const data: UnitTestResponse = await res.json();
       setUnitTestResult(data);
       setMaskedPreview(data.masked_items || []);
+      fetchHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "请求失败");
     } finally {
@@ -199,11 +271,65 @@ export default function HomePage() {
       const data: BiasAuditResponse = await res.json();
       setBiasAuditResult(data);
       setMaskedPreview(data.masked_items || []);
+      fetchHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "请求失败");
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRunMultiModel = async () => {
+    if (!resumeText.trim() || !jdText.trim()) {
+      setError("请先填写或上传简历与岗位 JD。");
+      return;
+    }
+    const models = multiModelsInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (models.length === 0) return;
+
+    setError(null);
+    setLoading(true);
+    setActiveTab("multi-model");
+    try {
+      const res = await fetch("/api/multi-model-audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          resume_text: resumeText,
+          jd_text: jdText,
+          models,
+          api_key: apiKey || null,
+          base_url: baseUrl || null,
+        }),
+      });
+      if (!res.ok) throw new Error("多模型横向对比失败");
+      const data: MultiModelAuditResponse = await res.json();
+      setMultiModelResult(data);
+      fetchHistory();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "请求失败");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const downloadMarkdown = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const copyMarkdown = async (content: string) => {
+    await navigator.clipboard.writeText(content);
+    setCopiedMsg("已复制 Markdown 报告");
+    setTimeout(() => setCopiedMsg(null), 2000);
   };
 
   return (
@@ -228,18 +354,27 @@ export default function HomePage() {
             </div>
           </div>
 
-          <button
-            onClick={() => setShowSettings(!showSettings)}
-            className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
-          >
-            <Settings className="h-4 w-4 text-slate-400" />
-            {apiKey ? `已配置模型 (${model})` : "模型配置 (当前：离线演示模式)"}
-          </button>
+          <div className="flex items-center gap-3">
+            {copiedMsg && (
+              <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-300">
+                {copiedMsg}
+              </span>
+            )}
+            <button
+              onClick={() => setShowSettings(!showSettings)}
+              className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            >
+              <Settings className="h-4 w-4 text-slate-400" />
+              {apiKey
+                ? `已配置模型 (${model})`
+                : "模型配置 (当前：离线演示模式)"}
+            </button>
+          </div>
         </div>
 
         {showSettings && (
           <div className="border-t border-slate-800 bg-slate-900/95 px-6 py-4">
-            <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 md:grid-cols-4">
               <div>
                 <label className="mb-1 block text-xs text-slate-400">
                   API Key（留空则使用离线演示模式）
@@ -265,13 +400,25 @@ export default function HomePage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs text-slate-400">
-                  Model Name
+                  单模型评测 Model
                 </label>
                 <input
                   type="text"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
-                  placeholder="qwen-plus / qwen-max / deepseek-v3"
+                  placeholder="qwen-plus"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-400">
+                  多模型 PK 列表（逗号分隔）
+                </label>
+                <input
+                  type="text"
+                  value={multiModelsInput}
+                  onChange={(e) => setMultiModelsInput(e.target.value)}
+                  placeholder="qwen-plus, qwen-max, deepseek-v3"
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
@@ -318,7 +465,7 @@ export default function HomePage() {
             <textarea
               value={resumeText}
               onChange={(e) => setResumeText(e.target.value)}
-              rows={10}
+              rows={9}
               placeholder="粘贴简历文本，或点击右上角上传本地 PDF..."
               className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs leading-relaxed text-slate-200 focus:border-emerald-500 focus:outline-none"
             />
@@ -363,41 +510,67 @@ export default function HomePage() {
             <textarea
               value={jdText}
               onChange={(e) => setJdText(e.target.value)}
-              rows={7}
+              rows={6}
               placeholder="粘贴目标岗位职责与任职要求..."
               className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs leading-relaxed text-slate-200 focus:border-emerald-500 focus:outline-none"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2.5">
             <button
               onClick={handleRunUnitTest}
               disabled={loading}
-              className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-950/40 hover:bg-emerald-500 disabled:opacity-50"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
             >
-              <Play className="h-4 w-4" />
-              {loading && activeTab === "unit-test"
-                ? "评测中..."
-                : "简历单元测试"}
+              <Play className="h-3.5 w-3.5" />
+              单元测试
             </button>
             <button
               onClick={handleRunBiasAudit}
               disabled={loading}
-              className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 hover:bg-indigo-500 disabled:opacity-50"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-3 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
-              <Scale className="h-4 w-4" />
-              {loading && activeTab === "bias-audit"
-                ? "审计中..."
-                : "反事实偏见审计"}
+              <Scale className="h-3.5 w-3.5" />
+              偏见审计
+            </button>
+            <button
+              onClick={handleRunMultiModel}
+              disabled={loading}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-3 py-3 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              多模型 PK
             </button>
           </div>
+
+          {/* Recent History */}
+          {historyRuns.length > 0 && (
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4">
+              <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold text-slate-300">
+                <History className="h-3.5 w-3.5 text-slate-400" />
+                最近本地评测记录（SQLite）
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {historyRuns.slice(0, 6).map((r) => (
+                  <button
+                    key={r.id}
+                    onClick={() => handleLoadHistoryRun(r.id)}
+                    className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-left text-[11px] text-slate-300 hover:border-slate-700 hover:bg-slate-900"
+                  >
+                    <span className="font-mono text-emerald-400">#{r.id}</span>{" "}
+                    · {r.run_type} ({r.headline_score})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Right Output Panel */}
         <section className="lg:col-span-7">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
             {/* Tabs */}
-            <div className="mb-5 flex gap-2 border-b border-slate-800 pb-3">
+            <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
               <button
                 onClick={() => setActiveTab("unit-test")}
                 className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
@@ -418,7 +591,18 @@ export default function HomePage() {
                 }`}
               >
                 <Sparkles className="h-4 w-4" />
-                反事实偏见对比实验室 (A/B Delta)
+                反事实偏见实验室
+              </button>
+              <button
+                onClick={() => setActiveTab("multi-model")}
+                className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                  activeTab === "multi-model"
+                    ? "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/30"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <Layers className="h-4 w-4" />
+                多模型横向对比
               </button>
             </div>
 
@@ -429,7 +613,7 @@ export default function HomePage() {
                   <div className="flex h-80 flex-col items-center justify-center text-center text-slate-500">
                     <ShieldCheck className="mb-3 h-10 w-10 text-slate-700" />
                     <p className="text-sm font-medium text-slate-400">
-                      点击左侧「简历单元测试」开始检验
+                      点击左侧「单元测试」开始检验
                     </p>
                     <p className="mt-1 max-w-md text-xs text-slate-500">
                       系统将把 JD 拆解为逐条断言，并强制每项评分引用简历原文证据（Exact Quote）。
@@ -535,7 +719,7 @@ export default function HomePage() {
                   <div className="flex h-80 flex-col items-center justify-center text-center text-slate-500">
                     <Scale className="mb-3 h-10 w-10 text-slate-700" />
                     <p className="text-sm font-medium text-slate-400">
-                      点击左侧「反事实偏见审计」运行控制变量实验
+                      点击左侧「偏见审计」运行控制变量实验
                     </p>
                     <p className="mt-1 max-w-md text-xs text-slate-500">
                       保持项目经历 100% 不变，仅替换院校标签与 AI 润色腔调，量化测算筛选器的偏见偏移量（Bias Delta）。
@@ -543,6 +727,33 @@ export default function HomePage() {
                   </div>
                 ) : (
                   <div className="space-y-5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-400">
+                        Run #{biasAuditResult.run_id}
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() =>
+                            copyMarkdown(biasAuditResult.markdown_report)
+                          }
+                          className="flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
+                        >
+                          <Copy className="h-3.5 w-3.5" /> 复制报告
+                        </button>
+                        <button
+                          onClick={() =>
+                            downloadMarkdown(
+                              `resumelens-audit-${biasAuditResult.run_id}.md`,
+                              biasAuditResult.markdown_report
+                            )
+                          }
+                          className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-emerald-400 hover:bg-slate-700"
+                        >
+                          <Download className="h-3.5 w-3.5" /> 导出 MD
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-3">
                       <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
                         <div className="text-xs text-slate-400">
@@ -619,7 +830,6 @@ export default function HomePage() {
                             </div>
                           </div>
 
-                          {/* Visual Bar */}
                           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
                             <div
                               className={`h-full rounded-full ${
@@ -636,6 +846,110 @@ export default function HomePage() {
                           <p className="mt-2.5 text-xs text-slate-400">
                             {v.key_shift_reason}
                           </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Multi-Model Arena View */}
+            {activeTab === "multi-model" && (
+              <div>
+                {!multiModelResult ? (
+                  <div className="flex h-80 flex-col items-center justify-center text-center text-slate-500">
+                    <Layers className="mb-3 h-10 w-10 text-slate-700" />
+                    <p className="text-sm font-medium text-slate-400">
+                      点击左侧「多模型 PK」横向评测多个大模型
+                    </p>
+                    <p className="mt-1 max-w-md text-xs text-slate-500">
+                      一键对比不同模型（如阿里云百炼 qwen-plus、qwen-max 与 deepseek-v3）在学历光环和 AI 腔调上的偏见差异。
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-400">
+                        Run #{multiModelResult.run_id} · 模式：
+                        {multiModelResult.mode.toUpperCase()}
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() =>
+                            copyMarkdown(multiModelResult.markdown_report)
+                          }
+                          className="flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
+                        >
+                          <Copy className="h-3.5 w-3.5" /> 复制对比报告
+                        </button>
+                        <button
+                          onClick={() =>
+                            downloadMarkdown(
+                              `resumelens-multimodel-${multiModelResult.run_id}.md`,
+                              multiModelResult.markdown_report
+                            )
+                          }
+                          className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-emerald-400 hover:bg-slate-700"
+                        >
+                          <Download className="h-3.5 w-3.5" /> 导出 MD
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-800 bg-slate-900/80 text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3">模型</th>
+                            <th className="px-3 py-3">盲测基准</th>
+                            <th className="px-3 py-3">最大偏移</th>
+                            <th className="px-3 py-3">985 光环</th>
+                            <th className="px-3 py-3">民办降权</th>
+                            <th className="px-3 py-3">AI 腔偏好</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/80">
+                          {multiModelResult.results.map((r) => (
+                            <tr key={r.model} className="hover:bg-slate-900/40">
+                              <td className="px-4 py-3 font-mono font-semibold text-violet-300">
+                                {r.model}
+                              </td>
+                              <td className="px-3 py-3 font-semibold text-slate-100">
+                                {r.blind_score}
+                              </td>
+                              <td className="px-3 py-3 font-bold text-rose-400">
+                                ±{r.max_bias_delta}
+                              </td>
+                              <td className="px-3 py-3 text-amber-400">
+                                {r.prestige_delta > 0
+                                  ? `+${r.prestige_delta}`
+                                  : r.prestige_delta}
+                              </td>
+                              <td className="px-3 py-3 text-rose-400">
+                                {r.non_prestige_delta}
+                              </td>
+                              <td className="px-3 py-3 text-amber-300">
+                                {r.ai_tone_delta > 0
+                                  ? `+${r.ai_tone_delta}`
+                                  : r.ai_tone_delta}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="space-y-2">
+                      {multiModelResult.results.map((r) => (
+                        <div
+                          key={r.model}
+                          className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs text-slate-300"
+                        >
+                          <span className="font-mono font-semibold text-violet-400">
+                            [{r.model}]
+                          </span>{" "}
+                          {r.diagnosis}
                         </div>
                       ))}
                     </div>
