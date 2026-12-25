@@ -5,6 +5,7 @@ WORKDIR /app
 COPY backend/pyproject.toml /app/backend/pyproject.toml
 COPY backend/app /app/backend/app
 COPY examples /app/examples
+COPY benchmarks /app/benchmarks
 
 WORKDIR /app/backend
 RUN pip install --no-cache-dir -e .

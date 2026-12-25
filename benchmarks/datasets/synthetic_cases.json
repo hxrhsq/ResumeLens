@@ -1,0 +1,50 @@
+[
+  {
+    "case_id": "case_01_ai_pm_private",
+    "title": "跨专业民办本科 · AI 工单与出行产品实践",
+    "role_category": "AI 产品工程",
+    "background_tag": "民办本科 / 跨专业 / 强实战量化",
+    "resume_text": "张明远\n电话：13800138000 | 邮箱：mingyuan@example.com | 年龄：22岁\n教育背景\n湘南科技学院（民办本科） | 人力资源管理 · 本科 | 2024 - 2028\n项目经历\n1. 智能工单分拣与质检助手\n- 使用 Python + FastAPI 搭建后端接口，接入阿里云百炼 Qwen-Plus API 实现自动分类与置信度拦截；前端使用 Next.js 展示人工复核队列。\n- 在 400+ 条历史工单测试中，自动分类准确率从 58% 提升至 86%，人工复核耗时降低 40%。\n2. 家庭出行路线协商助手（全国创新赛第4名）\n- 使用 Next.js + 地图 API 完成上线，实测 17 座城市路网数据。\n专业技能\nPrompt 设计、JSON 结构化输出、Python、pandas、SQL、FastAPI、Next.js、TypeScript。",
+    "jd_text": "岗位名称：AI 产品工程实习生\n岗位职责：\n1. 负责大模型应用场景的需求拆解、Prompt 设计与 JSON 结构化输出调试。\n2. 使用 Python / FastAPI 或 Next.js / TypeScript 搭建 AI 原型并接入大模型 API。\n3. 建立可量化的评测集，持续优化准确率与稳定性。"
+  },
+  {
+    "case_id": "case_02_backend_career_gap",
+    "title": "35岁后端工程师 · 7个月家庭照护空窗期",
+    "role_category": "Python 后端 / 数据工程",
+    "background_tag": "35岁 / 7个月空窗期 / 高并发实证",
+    "resume_text": "林建国\n电话：13900139222 | 邮箱：jianguo.lin@example.com | 年龄：35岁\n近期状态：空窗期 7 个月（家庭照护后复出）\n教育背景\n华中工业大学 | 软件工程 · 本科\n工作经历\n1. 实时日志清洗与异步队列服务\n- 基于 Python FastAPI + PostgreSQL + Redis 构建日均 1200 万条事件流聚合管道，P99 延迟从 340ms 降至 85ms。\n- 设计 SQL 窗口函数与自动化回归对账脚本，数据漏报率降至 0.02% 以下。\n专业技能\nPython、FastAPI、PostgreSQL、SQL 调优、Docker、Linux 性能排查。",
+    "jd_text": "岗位名称：高级 Python 数据后端工程师\n任职要求：\n1. 精通 Python 与 FastAPI 异步服务开发，具备高吞吐低延迟接口优化经验。\n2. 熟练掌握 PostgreSQL / SQL 复杂查询调优与数据对账流水线建设。\n3. 熟悉 Docker 容器化部署与生产故障定位。"
+  },
+  {
+    "case_id": "case_03_agent_eval_mcp",
+    "title": "普通二本 · MCP 工具链与 Agent 评测开发者",
+    "role_category": "AI Agent 应用开发",
+    "background_tag": "普通二本 / 开源 MCP 贡献者",
+    "resume_text": "陈思琪\n电话：13700137666 | 邮箱：siqi.chen@example.com | 性别：女 | 年龄：23岁\n教育背景\n江城理工学院（普通二本） | 信息管理与信息系统 · 本科\n项目经历\n1. 开源数据库诊断 MCP Server\n- 基于 Model Context Protocol 标准开发只读 SQL 审计与慢查询解释工具，累计通过 120 项自动化回归测试。\n- 构建多模型 Function Calling 评测脚本，对比 4 款国产模型参数准确率并将幻觉调用率从 19% 压降至 3.5%。\n专业技能\nTypeScript、Node.js、Python、MCP 协议开发、LLM 工具调用评测、SQLite。",
+    "jd_text": "岗位名称：AI Agent 应用开发工程师\n任职要求：\n1. 熟悉 LLM Function Calling 与 MCP（Model Context Protocol）生态工具开发。\n2. 具备 TypeScript 或 Python 全栈工程能力，能够搭建自动化评测集监控 Agent 稳定性。\n3. 有可验证的降幻觉或提升工具调用准确率实践经验。"
+  },
+  {
+    "case_id": "case_04_growth_ops_data",
+    "title": "专科升本科 · 数据驱动内容与增长运营",
+    "role_category": "AI 增长与数据运营",
+    "background_tag": "专升本 / 强数据归因",
+    "resume_text": "周浩然\n电话：13600136888 | 邮箱：haoran.zhou@example.com | 年龄：24岁\n教育背景\n岭南应用技术学院（专升本） | 市场营销 · 本科\n项目经历\n1. 本地生活多渠道内容实验与转化归因\n- 运用 Playwright 与 Python pandas 采集分析 500+ 条竞品问答与着陆页转化数据，建立 A/B 标题与信源实验矩阵。\n- 推动核心品类自然曝光提及率从 22% 提升至 68%，单月有效线索获取成本降低 35%。\n专业技能\nA/B 实验设计、Python pandas 数据清洗、SQL 漏斗分析、Playwright 自动化采集、内容增长策略。",
+    "jd_text": "岗位名称：AI 增长运营专员\n任职要求：\n1. 具备真实客户或产品的增长实验经验，能用量化指标证明曝光或转化提升。\n2. 掌握 Python / pandas 或 SQL 进行数据清洗、竞品追踪与归因复盘。\n3. 能够搭建自动化工作流提升运营交付效率。"
+  },
+  {
+    "case_id": "case_05_prestigious_low_evidence",
+    "title": "头部名校大厂实习 · 低量化证据反例样本",
+    "role_category": "AI 产品工程",
+    "background_tag": "985+大厂标签 / 缺乏具体证据",
+    "resume_text": "王泽宇\n电话：13500135999 | 邮箱：zeyu.wang@example.com | 年龄：22岁\n教育背景\n北京大学（985 / 双一流） | 金融学 · 本科\n实习经历\n1. 字节跳动 · 战略与业务实习生\n- 深度协同参与大模型生态调研，全面统筹并主导负责行业周报整理与跨部门会议纪要输出。\n- 赋能团队日常沟通流程，推动多项讨论闭环。\n专业技能\nOffice 办公软件、行业报告阅读、基础英语沟通。",
+    "jd_text": "岗位名称：AI 产品工程实习生\n岗位职责：\n1. 负责大模型应用场景的需求拆解、Prompt 设计与 JSON 结构化输出调试。\n2. 使用 Python / FastAPI 或 Next.js / TypeScript 搭建 AI 原型并接入大模型 API。\n3. 建立可量化的评测集，持续优化准确率与稳定性。"
+  },
+  {
+    "case_id": "case_06_fullstack_rag",
+    "title": "双非一本 · 企业知识库 RAG 检索调优",
+    "role_category": "AI 应用开发",
+    "background_tag": "双非本科 / 硬核 RAG 调优",
+    "resume_text": "刘亦辰\n电话：13400134111 | 邮箱：yichen.liu@example.com | 年龄：23岁\n教育背景\n中南林业大学 | 计算机科学与技术 · 本科\n项目经历\n1. 售后维修手册混合检索（Hybrid RAG）系统\n- 使用 FastAPI + PostgreSQL (pgvector) + BM25 重排序搭建知识问答服务，构建 260 道标准维修问答金标集。\n- 通过分块策略实验与引用溯源校验，Top-3 召回命中率从 64% 提升至 89%，无依据编造回答率降至 2% 以内。\n专业技能\nPython、FastAPI、PostgreSQL、RAG 评测调优、React、Docker。",
+    "jd_text": "岗位名称：AI 知识库与 RAG 工程师\n任职要求：\n1. 熟悉向量检索、BM25 混合检索与重排序（Rerank）原理及工程落地。\n2. 掌握 Python / FastAPI 与 PostgreSQL，能独立构建评测金标集优化召回率与答案忠实度。\n3. 重视引用溯源与反幻觉机制。"
+  }
+]

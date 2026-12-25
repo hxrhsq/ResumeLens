@@ -1,7 +1,7 @@
 [project]
 name = "resumelens-backend"
-version = "0.2.0"
-description = "Local-first AI Hiring Debiasing Audit & Resume Unit Testing Engine"
+version = "1.0.0"
+description = "Local-first AI Hiring Debiasing Audit, Statistical Counterfactual Lab & Resume Unit Testing Engine"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 resumelens = "app.cli:main"
+resumelens-mcp = "app.mcp_server:main"
 
 [project.optional-dependencies]
 dev = [

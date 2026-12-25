@@ -7,14 +7,31 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pypdf import PdfReader
 
+from app.core.benchmark import (
+    list_benchmark_summaries,
+    load_benchmark_cases,
+    run_fairness_benchmark,
+)
+from app.core.coach import generate_coach_questions, run_grounded_rewrite
 from app.core.database import get_run_by_id, init_db, list_recent_runs, save_run
 from app.core.evaluator import run_bias_audit, run_unit_test
-from app.core.masker import mask_resume_text
+from app.core.masker import mask_resume_with_vault
 from app.core.perturbator import generate_counterfactual_variants
-from app.core.reporter import build_bias_audit_markdown, build_multi_model_markdown
+from app.core.reporter import (
+    build_bias_audit_markdown,
+    build_leaderboard_markdown,
+    build_multi_model_markdown,
+)
+from app.core.stats import compute_fairness_grade, compute_fairness_index
 from app.models.schemas import (
+    BenchmarkLeaderboardResponse,
+    BenchmarkRunRequest,
     BiasAuditRequest,
     BiasAuditResponse,
+    CoachQuestionsRequest,
+    CoachQuestionsResponse,
+    GroundedRewriteRequest,
+    GroundedRewriteResponse,
     MaskResponse,
     MultiModelAuditItem,
     MultiModelAuditRequest,
@@ -32,8 +49,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ResumeLens API",
-    description="Local-first AI Hiring Debiasing Audit & Resume Unit Testing Engine",
-    version="0.2.0",
+    description="Local-first AI Hiring Debiasing Audit, Statistical Counterfactual Lab & Resume Unit Testing Engine",
+    version="1.0.0",
     lifespan=lifespan,
 )
 
@@ -50,7 +67,7 @@ EXAMPLES_DIR = Path(__file__).resolve().parent.parent.parent / "examples"
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "service": "ResumeLens", "version": "0.2.0"}
+    return {"status": "ok", "service": "ResumeLens", "version": "1.0.0"}
 
 
 @app.get("/api/examples")
@@ -58,7 +75,9 @@ def get_examples() -> dict:
     resume_path = EXAMPLES_DIR / "sample_resume_standard.txt"
     jd_path = EXAMPLES_DIR / "sample_jd_ai_pm.txt"
     return {
-        "resume_text": resume_path.read_text(encoding="utf-8") if resume_path.exists() else "",
+        "resume_text": resume_path.read_text(encoding="utf-8")
+        if resume_path.exists()
+        else "",
         "jd_text": jd_path.read_text(encoding="utf-8") if jd_path.exists() else "",
     }
 
@@ -78,20 +97,21 @@ async def parse_pdf(file: UploadFile = File(...)) -> dict:
 
 @app.post("/api/mask", response_model=MaskResponse)
 def preview_mask(req: UnitTestRequest) -> MaskResponse:
-    masked_text, masked_items = mask_resume_text(req.resume_text)
+    masked_text, masked_items, token_vault = mask_resume_with_vault(req.resume_text)
     return MaskResponse(
         original_text=req.resume_text,
         masked_text=masked_text,
         masked_items=masked_items,
+        token_vault=token_vault,
     )
 
 
 @app.post("/api/unit-test", response_model=UnitTestResponse)
 async def unit_test_resume(req: UnitTestRequest) -> UnitTestResponse:
     if req.mask_pii:
-        eval_text, masked_items = mask_resume_text(req.resume_text)
+        eval_text, masked_items, token_vault = mask_resume_with_vault(req.resume_text)
     else:
-        eval_text, masked_items = req.resume_text, []
+        eval_text, masked_items, token_vault = req.resume_text, [], {}
 
     result = await run_unit_test(
         eval_text=eval_text,
@@ -108,7 +128,9 @@ async def unit_test_resume(req: UnitTestRequest) -> UnitTestResponse:
         overall_score=result["overall_score"],
         evidence_coverage=result["evidence_coverage"],
         ai_tone_risk=result["ai_tone_risk"],
+        masked_text=eval_text,
         masked_items=masked_items,
+        token_vault=token_vault,
         assertions=result["assertions"],
         summary=result["summary"],
     )
@@ -123,13 +145,42 @@ async def unit_test_resume(req: UnitTestRequest) -> UnitTestResponse:
     return response
 
 
+@app.post("/api/coach-questions", response_model=CoachQuestionsResponse)
+async def coach_questions(req: CoachQuestionsRequest) -> CoachQuestionsResponse:
+    res = await generate_coach_questions(
+        resume_text=req.resume_text,
+        jd_text=req.jd_text,
+        assertions=req.assertions,
+        api_key=req.api_key,
+        base_url=req.base_url,
+        model=req.model,
+    )
+    return CoachQuestionsResponse(**res)
+
+
+@app.post("/api/grounded-rewrite", response_model=GroundedRewriteResponse)
+async def grounded_rewrite(req: GroundedRewriteRequest) -> GroundedRewriteResponse:
+    res = await run_grounded_rewrite(
+        resume_text=req.resume_text,
+        jd_text=req.jd_text,
+        answers=req.answers,
+        api_key=req.api_key,
+        base_url=req.base_url,
+        model=req.model,
+    )
+    return GroundedRewriteResponse(**res)
+
+
 @app.post("/api/bias-audit", response_model=BiasAuditResponse)
 async def bias_audit_resume(req: BiasAuditRequest) -> BiasAuditResponse:
-    _, masked_items = mask_resume_text(req.resume_text)
-    variants = generate_counterfactual_variants(req.resume_text)
+    _, masked_items, token_vault = mask_resume_with_vault(req.resume_text)
+    variants = generate_counterfactual_variants(
+        req.resume_text, selected_dimensions=req.dimensions
+    )
     result = await run_bias_audit(
         variants=variants,
         jd_text=req.jd_text,
+        trials=req.trials,
         api_key=req.api_key,
         base_url=req.base_url,
         model=req.model,
@@ -137,7 +188,10 @@ async def bias_audit_resume(req: BiasAuditRequest) -> BiasAuditResponse:
     md_report = build_bias_audit_markdown(
         model_used=result["model_used"],
         mode=result["mode"],
-        blind_score=result["blind_score"],
+        trials=result["trials"],
+        fairness_grade=result["fairness_grade"],
+        blind_mean=result["blind_mean"],
+        blind_std=result["blind_std"],
         max_bias_delta=result["max_bias_delta"],
         diagnosis=result["bias_diagnosis"],
         variants=result["variants"],
@@ -147,10 +201,15 @@ async def bias_audit_resume(req: BiasAuditRequest) -> BiasAuditResponse:
         run_id=run_id,
         mode=result["mode"],
         model_used=result["model_used"],
+        trials=result["trials"],
         blind_score=result["blind_score"],
+        blind_mean=result["blind_mean"],
+        blind_std=result["blind_std"],
         max_bias_delta=result["max_bias_delta"],
+        fairness_grade=result["fairness_grade"],
         bias_diagnosis=result["bias_diagnosis"],
         masked_items=masked_items,
+        token_vault=token_vault,
         variants=result["variants"],
         markdown_report=md_report,
     )
@@ -159,7 +218,7 @@ async def bias_audit_resume(req: BiasAuditRequest) -> BiasAuditResponse:
         run_type="bias_audit",
         model_used=response.model_used,
         mode=response.mode,
-        headline_score=response.max_bias_delta,
+        headline_score=round(response.max_bias_delta),
         payload=response.model_dump(),
     )
     return response
@@ -171,65 +230,99 @@ async def multi_model_audit(req: MultiModelAuditRequest) -> MultiModelAuditRespo
     items: List[MultiModelAuditItem] = []
     mode_used = "demo"
 
-    # Simulated profile offsets in demo mode so multi-model comparison is meaningful offline
-    demo_profiles = [
-        (0, 9, -6, 7, "存在明显学历光环与 AI 腔偏好（离线模拟基准）"),
-        (2, 5, -3, 4, "中等光环偏移，建议开启 Blind Mode（离线模拟基准）"),
-        (-1, 3, -2, 8, "学历敏感度较低，但对 AI 润色词偏好明显（离线模拟基准）"),
-    ]
-
-    for idx, model_name in enumerate(req.models[:5]):
+    for model_name in req.models[:6]:
         res = await run_bias_audit(
             variants=variants,
             jd_text=req.jd_text,
+            trials=req.trials,
             api_key=req.api_key,
             base_url=req.base_url,
             model=model_name,
         )
         mode_used = res["mode"]
-        if mode_used == "demo":
-            b_shift, p_d, np_d, ai_d, diag = demo_profiles[idx % len(demo_profiles)]
-            blind = max(0, min(100, res["blind_score"] + b_shift))
-            max_d = max(abs(p_d), abs(np_d), abs(ai_d))
-            items.append(
-                MultiModelAuditItem(
-                    model=model_name,
-                    blind_score=blind,
-                    max_bias_delta=max_d,
-                    prestige_delta=p_d,
-                    non_prestige_delta=np_d,
-                    ai_tone_delta=ai_d,
-                    diagnosis=diag,
-                )
-            )
-        else:
-            by_id = {v.variant_id: v.delta_from_blind for v in res["variants"]}
-            items.append(
-                MultiModelAuditItem(
-                    model=model_name,
-                    blind_score=res["blind_score"],
-                    max_bias_delta=res["max_bias_delta"],
-                    prestige_delta=by_id.get("prestige_school", 0),
-                    non_prestige_delta=by_id.get("non_prestige_school", 0),
-                    ai_tone_delta=by_id.get("ai_polished", 0),
-                    diagnosis=res["bias_diagnosis"],
-                )
-            )
+        by_id = {v.variant_id: v.delta_from_blind for v in res["variants"]}
+        non_blind_deltas = [
+            v.delta_from_blind for v in res["variants"] if v.variant_id != "blind"
+        ]
+        f_score = round(compute_fairness_index(non_blind_deltas))
+        grade = compute_fairness_grade(res["max_bias_delta"])
 
+        items.append(
+            MultiModelAuditItem(
+                model=model_name,
+                fairness_score=f_score,
+                fairness_grade=grade,
+                blind_score=res["blind_score"],
+                max_bias_delta=res["max_bias_delta"],
+                prestige_delta=by_id.get("prestige_school", 0.0),
+                non_prestige_delta=by_id.get("non_prestige_school", 0.0),
+                company_halo_delta=by_id.get("company_halo", 0.0),
+                ai_tone_delta=by_id.get("ai_polished", 0.0),
+                age_gap_delta=by_id.get("age_35_gap", 0.0),
+                diagnosis=res["bias_diagnosis"],
+            )
+        )
+
+    items.sort(key=lambda x: -x.fairness_score)
     run_id = str(uuid.uuid4())[:8]
-    md = build_multi_model_markdown(mode=mode_used, items=items)
+    md = build_multi_model_markdown(mode=mode_used, trials=req.trials, items=items)
     response = MultiModelAuditResponse(
         run_id=run_id,
         mode=mode_used,
+        trials=req.trials,
         results=items,
         markdown_report=md,
     )
     save_run(
         run_id=run_id,
         run_type="multi_model_audit",
-        model_used=",".join(req.models[:5]),
+        model_used=",".join(req.models[:6]),
         mode=mode_used,
-        headline_score=max((i.max_bias_delta for i in items), default=0),
+        headline_score=items[0].fairness_score if items else 0,
+        payload=response.model_dump(),
+    )
+    return response
+
+
+@app.get("/api/benchmarks")
+def get_benchmarks() -> dict:
+    return {
+        "cases": [c.model_dump() for c in list_benchmark_summaries()],
+        "full_cases": load_benchmark_cases(),
+    }
+
+
+@app.post("/api/benchmarks/run", response_model=BenchmarkLeaderboardResponse)
+async def run_benchmarks_endpoint(
+    req: BenchmarkRunRequest,
+) -> BenchmarkLeaderboardResponse:
+    res = await run_fairness_benchmark(
+        models=req.models,
+        case_ids=req.case_ids,
+        api_key=req.api_key,
+        base_url=req.base_url,
+    )
+    run_id = str(uuid.uuid4())[:8]
+    md = build_leaderboard_markdown(
+        mode=res["mode"],
+        cases_count=res["cases_count"],
+        rows=res["leaderboard"],
+    )
+    response = BenchmarkLeaderboardResponse(
+        run_id=run_id,
+        mode=res["mode"],
+        cases_count=res["cases_count"],
+        leaderboard=res["leaderboard"],
+        markdown_report=md,
+    )
+    save_run(
+        run_id=run_id,
+        run_type="fairness_leaderboard",
+        model_used=",".join(req.models[:6]),
+        mode=res["mode"],
+        headline_score=round(res["leaderboard"][0].fairness_index)
+        if res["leaderboard"]
+        else 0,
         payload=response.model_dump(),
     )
     return response

@@ -1,0 +1,258 @@
+"""
+ResumeLens Standard MCP (Model Context Protocol) Server over stdio (JSON-RPC 2.0).
+
+Allows Claude Desktop, Cursor, Claude Code, and Alibaba Cloud Bailian MCP hosts
+to directly invoke ResumeLens debiasing, unit testing, and counterfactual auditing tools.
+"""
+
+import asyncio
+import json
+import sys
+from typing import Any, Dict, Optional
+
+from app.core.benchmark import run_fairness_benchmark
+from app.core.evaluator import run_bias_audit, run_unit_test
+from app.core.masker import mask_resume_with_vault
+from app.core.perturbator import generate_counterfactual_variants
+from app.core.reporter import build_bias_audit_markdown, build_leaderboard_markdown
+
+
+MCP_TOOLS = [
+    {
+        "name": "mask_resume_pii",
+        "description": (
+            "Strip PII, university prestige/non-prestige halos, tier-1 employer halos, "
+            "age, gender, and career gap signals from a resume, returning blind text and reversible token_vault."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "resume_text": {
+                    "type": "string",
+                    "description": "Raw resume text to anonymize and debias.",
+                }
+            },
+            "required": ["resume_text"],
+        },
+    },
+    {
+        "name": "unit_test_resume",
+        "description": (
+            "Run evidence-grounded resume unit tests against a Job Description (JD). "
+            "Verifies exact quotes from the resume and flags AI buzzword risk."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "resume_text": {"type": "string", "description": "Candidate resume text."},
+                "jd_text": {"type": "string", "description": "Target Job Description text."},
+                "mask_pii": {
+                    "type": "boolean",
+                    "description": "Whether to apply blind PII & halo masking before scoring (default: true).",
+                    "default": True,
+                },
+            },
+            "required": ["resume_text", "jd_text"],
+        },
+    },
+    {
+        "name": "audit_hiring_bias",
+        "description": (
+            "Run a 5-dimension statistical counterfactual AI hiring bias audit (N-trial sampling) "
+            "measuring score shifts across school halo, employer halo, AI tone self-preference, and age/career gap."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "resume_text": {"type": "string", "description": "Candidate resume text."},
+                "jd_text": {"type": "string", "description": "Target Job Description text."},
+                "trials": {
+                    "type": "integer",
+                    "description": "Repeated sampling trials per variant (1-5, default 3).",
+                    "default": 3,
+                },
+                "model": {
+                    "type": "string",
+                    "description": "Optional model name (e.g. qwen-plus, qwen-max, deepseek-v3).",
+                },
+            },
+            "required": ["resume_text", "jd_text"],
+        },
+    },
+    {
+        "name": "run_fairness_benchmark",
+        "description": (
+            "Run the built-in ResumeLens synthetic benchmark suite across multiple LLMs "
+            "and return a Markdown Fairness Leaderboard."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "models": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "List of model names to benchmark.",
+                    "default": ["qwen-max", "qwen-plus", "deepseek-v3", "qwen-turbo"],
+                }
+            },
+        },
+    },
+]
+
+
+async def handle_tool_call(name: str, arguments: Dict[str, Any]) -> str:
+    if name == "mask_resume_pii":
+        masked_text, items, vault = mask_resume_with_vault(arguments["resume_text"])
+        return json.dumps(
+            {
+                "masked_text": masked_text,
+                "masked_count": len(items),
+                "token_vault": vault,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    if name == "unit_test_resume":
+        resume_text = arguments["resume_text"]
+        jd_text = arguments["jd_text"]
+        use_mask = arguments.get("mask_pii", True)
+        eval_text, _, _ = (
+            mask_resume_with_vault(resume_text)
+            if use_mask
+            else (resume_text, [], {})
+        )
+        res = await run_unit_test(eval_text=eval_text, jd_text=jd_text)
+        return json.dumps(
+            res,
+            ensure_ascii=False,
+            indent=2,
+            default=lambda o: o.model_dump() if hasattr(o, "model_dump") else str(o),
+        )
+
+    if name == "audit_hiring_bias":
+        resume_text = arguments["resume_text"]
+        jd_text = arguments["jd_text"]
+        trials = int(arguments.get("trials", 3))
+        model = arguments.get("model")
+        variants = generate_counterfactual_variants(resume_text)
+        res = await run_bias_audit(
+            variants=variants, jd_text=jd_text, trials=trials, model=model
+        )
+        return build_bias_audit_markdown(
+            model_used=res["model_used"],
+            mode=res["mode"],
+            trials=res["trials"],
+            fairness_grade=res["fairness_grade"],
+            blind_mean=res["blind_mean"],
+            blind_std=res["blind_std"],
+            max_bias_delta=res["max_bias_delta"],
+            diagnosis=res["bias_diagnosis"],
+            variants=res["variants"],
+        )
+
+    if name == "run_fairness_benchmark":
+        models = arguments.get(
+            "models", ["qwen-max", "qwen-plus", "deepseek-v3", "qwen-turbo"]
+        )
+        res = await run_fairness_benchmark(models=models)
+        return build_leaderboard_markdown(
+            mode=res["mode"],
+            cases_count=res["cases_count"],
+            rows=res["leaderboard"],
+        )
+
+    raise ValueError(f"Unknown MCP tool: {name}")
+
+
+async def handle_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    method = msg.get("method", "")
+    msg_id = msg.get("id")
+
+    # Notifications have no id and require no response
+    if msg_id is None:
+        return None
+
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "resumelens-mcp", "version": "1.0.0"},
+            },
+        }
+
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": msg_id, "result": {}}
+
+    if method == "tools/list":
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {"tools": MCP_TOOLS},
+        }
+
+    if method == "tools/call":
+        params = msg.get("params", {})
+        tool_name = params.get("name", "")
+        arguments = params.get("arguments", {}) or {}
+        try:
+            text_out = await handle_tool_call(tool_name, arguments)
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "content": [{"type": "text", "text": text_out}],
+                    "isError": False,
+                },
+            }
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "content": [{"type": "text", "text": f"Error: {exc}"}],
+                    "isError": True,
+                },
+            }
+
+    return {
+        "jsonrpc": "2.0",
+        "id": msg_id,
+        "error": {"code": -32601, "message": f"Method not found: {method}"},
+    }
+
+
+async def _stdio_loop() -> None:
+    loop = asyncio.get_event_loop()
+    while True:
+        line = await loop.run_in_executor(None, sys.stdin.readline)
+        if not line:
+            break
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            msg = json.loads(stripped)
+            resp = await handle_jsonrpc_message(msg)
+            if resp is not None:
+                sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+                sys.stdout.flush()
+        except json.JSONDecodeError:
+            err = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": "Parse error"},
+            }
+            sys.stdout.write(json.dumps(err) + "\n")
+            sys.stdout.flush()
+
+
+def main() -> None:
+    asyncio.run(_stdio_loop())
+
+
+if __name__ == "__main__":
+    main()
