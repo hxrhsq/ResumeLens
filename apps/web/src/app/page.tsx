@@ -807,6 +807,11 @@ export default function HomePage() {
                   setExplainerResult(res);
                   fetchHistory();
                 }}
+                onLoadScenario={(newResume, newJd) => {
+                  setResumeText(newResume);
+                  setJdText(newJd);
+                  syncMaskVault(newResume);
+                }}
                 onHighlightQuote={(q) => setHighlightedQuote(q)}
                 onCopyMarkdown={copyMarkdown}
                 onDownloadMarkdown={downloadMarkdown}

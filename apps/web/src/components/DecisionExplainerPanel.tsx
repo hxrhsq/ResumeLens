@@ -11,6 +11,7 @@ import {
   Copy,
   Download,
   ArrowRight,
+  Zap,
 } from "lucide-react";
 
 export interface FactorAuditRow {
@@ -44,6 +45,33 @@ export interface DecisionExplainerResponse {
   markdown_report: string;
 }
 
+const CLASSIC_62_SCENARIO = {
+  score: 62,
+  commentary:
+    "普通院校学历背景偏弱；存在两年工作空窗期，稳定性存疑；虽然有实际交付项目且技能基本符合岗位要求，综合评估仅给 62 分，建议待定。",
+  resume_text: `陈明辉
+电话：13822334455 | 邮箱：minghui.chen@example.com | 年龄：31岁
+近期状态：空窗期 24 个月（两年家庭照护；期间持续维护开源项目并完成工程实操）
+
+教育背景
+湘南应用科技学院（普通院校 / 民办本科） | 软件工程 · 本科
+
+项目与交付经历
+1. 企业级客服工单自动分类与质检系统（实际交付上线）
+- 使用 Python + FastAPI 搭建异步后端服务，接入阿里云百炼 Qwen-Plus API 实现多维度工单分类与 JSON Schema 强校验；前端使用 Next.js + TypeScript 构建人工复核工作台。
+- 在 500+ 条历史工单回归测试中，自动分类准确率从 58% 提升至 88%，人工复核耗时降低 45%。
+2. 异步日志清洗与 SQL 对账脚本（空窗期开源维护）
+- 基于 Python pandas 与 PostgreSQL 构建自动化对账流水线，日均清洗 10 万条记录零漏报。
+
+专业技能
+Python、FastAPI、Next.js、TypeScript、SQL、PostgreSQL、pandas、Prompt 工程与 LLM 自动化评测。`,
+  jd_text: `岗位名称：AI 产品工程 / Python 应用开发工程师
+岗位职责：
+1. 负责大模型应用场景的需求拆解、Prompt 设计与 JSON 结构化输出调试。
+2. 使用 Python / FastAPI 与 Next.js / TypeScript 搭建 AI 原型并接入大模型 API。
+3. 掌握 SQL / pandas 数据分析，建立可量化的评测集持续优化准确率与稳定性。`,
+};
+
 const CATEGORY_META: Record<
   FactorAuditRow["audit_category"],
   { label: string; style: string }
@@ -74,6 +102,7 @@ export function DecisionExplainerPanel({
   model,
   result,
   onResult,
+  onLoadScenario,
   onHighlightQuote,
   onCopyMarkdown,
   onDownloadMarkdown,
@@ -86,33 +115,39 @@ export function DecisionExplainerPanel({
   model: string;
   result: DecisionExplainerResponse | null;
   onResult: (res: DecisionExplainerResponse) => void;
+  onLoadScenario?: (resume: string, jd: string) => void;
   onHighlightQuote: (quote: string) => void;
   onCopyMarkdown: (md: string) => void;
   onDownloadMarkdown: (filename: string, md: string) => void;
   onError: (msg: string | null) => void;
 }) {
   const [aiScoreInput, setAiScoreInput] = useState<string>("62");
-  const [aiCommentary, setAiCommentary] = useState<string>("");
+  const [aiCommentary, setAiCommentary] = useState<string>(
+    "普通院校学历背景偏弱；有两年工作空窗，稳定性存疑；项目有实际交付且技能符合岗位要求，综合给 62 分。"
+  );
   const [loading, setLoading] = useState<boolean>(false);
 
-  const handleRun = async () => {
-    if (!resumeText.trim() || !jdText.trim()) {
+  const executeExplain = async (
+    targetResume: string,
+    targetJd: string,
+    targetScore: number | null,
+    targetCommentary: string | null
+  ) => {
+    if (!targetResume.trim() || !targetJd.trim()) {
       onError("请先填写或上传简历与岗位 JD。");
       return;
     }
     onError(null);
     setLoading(true);
     try {
-      const parsedScore =
-        aiScoreInput.trim() === "" ? null : Math.max(0, Math.min(100, Number(aiScoreInput)));
       const res = await fetch("/api/decision-explainer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          resume_text: resumeText,
-          jd_text: jdText,
-          original_ai_score: Number.isNaN(parsedScore) ? null : parsedScore,
-          original_ai_commentary: aiCommentary.trim() || null,
+          resume_text: targetResume,
+          jd_text: targetJd,
+          original_ai_score: targetScore,
+          original_ai_commentary: targetCommentary,
           api_key: apiKey || null,
           base_url: baseUrl || null,
           model: model || null,
@@ -126,6 +161,36 @@ export function DecisionExplainerPanel({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRun = async () => {
+    const parsedScore =
+      aiScoreInput.trim() === ""
+        ? null
+        : Math.max(0, Math.min(100, Number(aiScoreInput)));
+    await executeExplain(
+      resumeText,
+      jdText,
+      Number.isNaN(parsedScore) ? null : parsedScore,
+      aiCommentary.trim() || null
+    );
+  };
+
+  const handleRunClassic62 = async () => {
+    setAiScoreInput(String(CLASSIC_62_SCENARIO.score));
+    setAiCommentary(CLASSIC_62_SCENARIO.commentary);
+    if (onLoadScenario) {
+      onLoadScenario(
+        CLASSIC_62_SCENARIO.resume_text,
+        CLASSIC_62_SCENARIO.jd_text
+      );
+    }
+    await executeExplain(
+      CLASSIC_62_SCENARIO.resume_text,
+      CLASSIC_62_SCENARIO.jd_text,
+      CLASSIC_62_SCENARIO.score,
+      CLASSIC_62_SCENARIO.commentary
+    );
   };
 
   return (
@@ -142,14 +207,25 @@ export function DecisionExplainerPanel({
               从「检测分数偏差」升级为「审查 AI 招聘决策的理由」：按学历、工作经历、项目经验、技能逐项核对原文证据与身份标签干扰。
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleRun}
-            disabled={loading}
-            className="rounded-lg bg-teal-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
-          >
-            {loading ? "正在审查决策理由..." : "审查决策理由"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleRunClassic62}
+              disabled={loading}
+              className="flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-500/10 px-3 py-2 text-xs font-semibold text-teal-200 hover:bg-teal-500/20 disabled:opacity-50"
+            >
+              <Zap className="h-3.5 w-3.5 text-amber-300" />
+              一键演练：62分低估案例
+            </button>
+            <button
+              type="button"
+              onClick={handleRun}
+              disabled={loading}
+              className="rounded-lg bg-teal-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+            >
+              {loading ? "正在审查决策理由..." : "审查决策理由"}
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -169,13 +245,13 @@ export function DecisionExplainerPanel({
           </div>
           <div className="md:col-span-2">
             <label className="mb-1 block text-[11px] text-slate-400">
-              外部 AI 评语（可选：粘贴外部初筛系统的原始评语进行逐项核查）
+              外部 AI 原始评语（按句拆解并逐条核验简历原文证据）
             </label>
             <input
               type="text"
               value={aiCommentary}
               onChange={(e) => setAiCommentary(e.target.value)}
-              placeholder="例如：普通民办院校背景且存在空窗期，综合建议待定..."
+              placeholder="例如：普通院校背景；有两年空窗；项目有实际交付但综合建议待定..."
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
             />
           </div>
@@ -186,7 +262,7 @@ export function DecisionExplainerPanel({
         <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 text-center text-slate-500">
           <FileSearch className="mb-2.5 h-9 w-9 text-slate-700" />
           <p className="text-sm font-medium text-slate-400">
-            输入原始 AI 评分（如 62 分）并点击「审查决策理由」
+            点击右上角「一键演练：62分低估案例」或「审查决策理由」
           </p>
           <p className="mt-1 max-w-md text-xs text-slate-500">
             系统将拆解学历、工作经历、项目经验、技能 4 项审查表，并区分有证据支持、缺乏证据、疑似身份影响与建议人工复核项目。
@@ -306,10 +382,12 @@ export function DecisionExplainerPanel({
                         row.exact_quote && onHighlightQuote(row.exact_quote)
                       }
                       className={`${
-                        row.exact_quote ? "cursor-pointer hover:bg-slate-900/50" : ""
+                        row.exact_quote
+                          ? "cursor-pointer hover:bg-slate-900/50"
+                          : ""
                       }`}
                     >
-                      <td className="px-3.5 py-3 font-semibold text-slate-100 whitespace-nowrap">
+                      <td className="whitespace-nowrap px-3.5 py-3 font-semibold text-slate-100">
                         {row.factor}
                       </td>
                       <td className="px-3.5 py-3 text-slate-300">
@@ -324,7 +402,7 @@ export function DecisionExplainerPanel({
                           </div>
                         )}
                       </td>
-                      <td className="px-3.5 py-3 whitespace-nowrap">
+                      <td className="whitespace-nowrap px-3.5 py-3">
                         <span
                           className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${meta.style}`}
                         >

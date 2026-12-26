@@ -192,10 +192,10 @@ def test_v1_2_ai_hiring_decision_explainer():
         resp = client.post(
             "/api/decision-explainer",
             json={
-                "resume_text": ex["resume_text"],
+                "resume_text": ex["resume_text"] + "\n近期状态：空窗期 24 个月（两年家庭照护）",
                 "jd_text": ex["jd_text"],
                 "original_ai_score": 62,
-                "original_ai_commentary": "普通民办院校背景，综合建议待定。",
+                "original_ai_commentary": "普通院校背景偏弱；有两年工作空窗，稳定性存疑；有实际交付项目且技能符合岗位要求；综合信心不足。",
             },
         )
         assert resp.status_code == 200
@@ -207,7 +207,11 @@ def test_v1_2_ai_hiring_decision_explainer():
         factors = [r["factor"] for r in data["factor_table"]]
         assert factors == ["学历", "工作经历", "项目经验", "技能"]
         assert any(r["audit_category"] == "IDENTITY_INFLUENCED" for r in data["factor_table"])
+        assert any(r["audit_category"] == "NEEDS_HUMAN_REVIEW" for r in data["factor_table"])
         assert any(r["quote_verified"] is True for r in data["factor_table"])
+        assert any("外部评语核查" in x for x in data["identity_influenced"])
+        assert any("外部评语核实" in x for x in data["evidence_supported"])
+        assert any("外部评语主观推断" in x for x in data["evidence_lacking"])
         assert "不构成对大模型内部机制的证明" in data["epistemic_disclaimer"]
         assert "AI 招聘决策解释器" in data["markdown_report"]
 
