@@ -81,14 +81,22 @@ EVIDENCE_CLAIM_KEYWORDS = [
 ]
 
 
-def _find_line_matching(text: str, keywords: List[str]) -> str:
+def _find_line_matching(
+    text: str, keywords: List[str], exclude_prefixes: Optional[List[str]] = None
+) -> str:
+    best_line = ""
+    best_score = 0
     for line in text.splitlines():
         s = line.strip().lstrip("-•*0123456789. ")
         if len(s) < 6:
             continue
-        if any(kw.lower() in s.lower() for kw in keywords):
-            return s
-    return ""
+        if exclude_prefixes and any(s.startswith(p) for p in exclude_prefixes):
+            continue
+        hits = sum(1 for kw in keywords if kw.lower() in s.lower())
+        if hits > best_score:
+            best_score = hits
+            best_line = s
+    return best_line
 
 
 def _extract_jd_skill_tokens(jd_text: str) -> List[str]:
@@ -313,7 +321,9 @@ def _build_heuristic_audit(
 
     # Row 3: 项目经验
     proj_quote = _find_line_matching(
-        resume_text, ["%", "+", "准确率", "延迟", "召回", "耗时", "上线", "开源", "测试", "交付"]
+        resume_text,
+        ["%", "+", "准确率", "延迟", "召回", "耗时", "上线", "交付", "测试", "开源"],
+        exclude_prefixes=["近期状态", "教育背景", "电话"],
     )
     if proj_quote:
         factor_table.append(
