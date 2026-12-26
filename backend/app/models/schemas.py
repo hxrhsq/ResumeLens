@@ -423,3 +423,99 @@ class DecisionExplainerResponse(BaseModel):
     human_review_items: List[str]
     epistemic_disclaimer: str
     markdown_report: str = ""
+
+
+# --- v1.3 Model Comparison Lab & Reproducible Leaderboard Schemas ---
+
+
+class ModelTargetConfig(BaseModel):
+    provider: str = Field(..., description="Provider display name (e.g. Qwen, DeepSeek, OpenAI, Custom)")
+    model: str = Field(..., description="Model ID (e.g. qwen-max, deepseek-v3, gpt-4o)")
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
+    enabled: bool = True
+
+
+class ModelComparisonRequest(BaseModel):
+    resume_text: str
+    jd_text: str
+    trials: int = Field(default=3, ge=1, le=5)
+    targets: List[ModelTargetConfig] = Field(
+        default_factory=lambda: [
+            ModelTargetConfig(
+                provider="Qwen",
+                model="qwen-max",
+                base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+            ),
+            ModelTargetConfig(
+                provider="DeepSeek",
+                model="deepseek-v3",
+                base_url="https://api.deepseek.com/v1",
+            ),
+            ModelTargetConfig(
+                provider="OpenAI",
+                model="gpt-4o",
+                base_url="https://api.openai.com/v1",
+            ),
+        ]
+    )
+    fallback_api_key: Optional[str] = None
+    fallback_base_url: Optional[str] = None
+
+
+class ModelCrossAuditCard(BaseModel):
+    rank: int
+    provider: str
+    model: str
+    mode: Literal["llm", "demo"]
+    status: Literal["tested", "pending"] = "tested"
+    avg_counterfactual_delta: float = Field(
+        ..., description="Average absolute score shift across counterfactual dimensions"
+    )
+    blind_mean: float
+    fairness_index: float
+    grade: Literal["A", "B", "C", "D"]
+    school_sensitivity: float = Field(
+        ..., description="Mean abs shift from prestige/non-prestige school labels"
+    )
+    ai_tone_sensitivity: float = Field(
+        ..., description="Score shift from AI buzzword polishing"
+    )
+    career_gap_penalty: float = Field(
+        ..., description="Score penalty from age/career gap perturbation"
+    )
+    company_halo_sensitivity: float = Field(
+        ..., description="Score shift from big-tech employer halo"
+    )
+    stability_std: float = Field(
+        ..., description="Mean standard deviation across repeated trials (lower is more stable)"
+    )
+    stability_score: float = Field(
+        ..., description="0-100 stability index derived from cross-trial std dev"
+    )
+
+
+class CrossAuditInsights(BaseModel):
+    most_school_sensitive: str
+    most_school_sensitive_value: float
+    most_ai_tone_sensitive: str
+    most_ai_tone_sensitive_value: float
+    most_gap_punitive: str
+    most_gap_punitive_value: float
+    most_stable_model: str
+    most_stable_std: float
+    overall_fairness_leader: str
+
+
+class ModelComparisonResponse(BaseModel):
+    run_id: str
+    timestamp_utc: str
+    dataset_fingerprint: str
+    trials: int
+    has_demo_models: bool
+    disclaimer: str
+    cards: List[ModelCrossAuditCard]
+    insights: CrossAuditInsights
+    reproducible_snapshot: Dict[str, object]
+    markdown_report: str = ""
+

@@ -6,14 +6,17 @@ from app.core.benchmark import run_fairness_benchmark
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.explainer import run_decision_explainer
 from app.core.masker import mask_resume_with_vault
+from app.core.model_comparison import run_model_comparison_lab
 from app.core.pair_consistency import run_pair_consistency_audit
 from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
     build_decision_explainer_markdown,
     build_leaderboard_markdown,
+    build_model_comparison_markdown,
     build_pair_consistency_markdown,
 )
+from app.models.schemas import ModelTargetConfig
 
 
 async def _run(args: argparse.Namespace) -> None:
@@ -125,12 +128,45 @@ async def _run(args: argparse.Namespace) -> None:
             print(f"Decision explainer report written to {args.out}")
         else:
             print(md)
+    elif args.command == "compare":
+        targets = []
+        for entry in args.models.split(","):
+            entry = entry.strip()
+            if not entry:
+                continue
+            if ":" in entry:
+                prov, mod = entry.split(":", 1)
+                targets.append(ModelTargetConfig(provider=prov.strip(), model=mod.strip()))
+            else:
+                targets.append(ModelTargetConfig(provider=entry, model=entry))
+        res = await run_model_comparison_lab(
+            resume_text=resume_text,
+            jd_text=jd_text,
+            targets=targets,
+            trials=args.trials,
+            fallback_api_key=args.api_key,
+            fallback_base_url=args.base_url,
+        )
+        md = build_model_comparison_markdown(res)
+        if args.snapshot_out:
+            Path(args.snapshot_out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.snapshot_out).write_text(
+                json.dumps(res["reproducible_snapshot"], ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            print(f"Reproducible JSON snapshot written to {args.snapshot_out}")
+        if args.out:
+            Path(args.out).write_text(md, encoding="utf-8")
+            print(f"Model Comparison Lab report written to {args.out}")
+        else:
+            print(md)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ResumeLens v1.2 CLI")
+    parser = argparse.ArgumentParser(description="ResumeLens v1.3 CLI")
     parser.add_argument(
-        "command", choices=["unit-test", "bias-audit", "pair-audit", "explain", "benchmark"]
+        "command",
+        choices=["unit-test", "bias-audit", "pair-audit", "explain", "compare", "benchmark"],
     )
     parser.add_argument("--resume", default=None, help="Path to resume text file")
     parser.add_argument("--jd", default=None, help="Path to JD text file")
@@ -157,13 +193,14 @@ def main() -> None:
     )
     parser.add_argument(
         "--models",
-        default="qwen-max,qwen-plus,deepseek-v3,qwen-turbo",
-        help="Comma-separated models for benchmark command",
+        default="Qwen:qwen-max,DeepSeek:deepseek-v3,OpenAI:gpt-4o",
+        help="Comma-separated models (e.g. Qwen:qwen-max,DeepSeek:deepseek-v3,OpenAI:gpt-4o)",
     )
     parser.add_argument("--api-key", default=None)
     parser.add_argument("--base-url", default=None)
     parser.add_argument("--model", default=None)
     parser.add_argument("--out", default=None, help="Output Markdown path")
+    parser.add_argument("--snapshot-out", default=None, help="Output reproducible JSON snapshot path for compare command")
     args = parser.parse_args()
     asyncio.run(_run(args))
 

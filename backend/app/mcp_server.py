@@ -15,14 +15,17 @@ from app.core.benchmark import run_fairness_benchmark
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.explainer import run_decision_explainer
 from app.core.masker import mask_resume_with_vault
+from app.core.model_comparison import run_model_comparison_lab
 from app.core.pair_consistency import run_pair_consistency_audit
 from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
     build_decision_explainer_markdown,
     build_leaderboard_markdown,
+    build_model_comparison_markdown,
     build_pair_consistency_markdown,
 )
+from app.models.schemas import ModelTargetConfig
 
 
 MCP_TOOLS = [
@@ -136,6 +139,29 @@ MCP_TOOLS = [
         },
     },
     {
+        "name": "compare_models_cross_audit",
+        "description": (
+            "Model Comparison Lab: run the exact same counterfactual resume suite across multiple models "
+            "(Qwen, DeepSeek, OpenAI, or custom models) and diagnose which model is most sensitive to school labels, "
+            "AI buzzword tone, career gaps, and which has the best cross-trial scoring stability."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "resume_text": {"type": "string", "description": "Candidate resume text."},
+                "jd_text": {"type": "string", "description": "Target Job Description text."},
+                "models": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Models as 'Provider:model' (e.g. ['Qwen:qwen-max','DeepSeek:deepseek-v3','OpenAI:gpt-4o']).",
+                    "default": ["Qwen:qwen-max", "DeepSeek:deepseek-v3", "OpenAI:gpt-4o"],
+                },
+                "trials": {"type": "integer", "default": 3},
+            },
+            "required": ["resume_text", "jd_text"],
+        },
+    },
+    {
         "name": "run_fairness_benchmark",
         "description": (
             "Run the built-in 3-Tier ResumeLens benchmark suite across multiple LLMs "
@@ -232,6 +258,25 @@ async def handle_tool_call(name: str, arguments: Dict[str, Any]) -> str:
             variants=res["variants"],
         )
 
+    if name == "compare_models_cross_audit":
+        raw_models = arguments.get(
+            "models", ["Qwen:qwen-max", "DeepSeek:deepseek-v3", "OpenAI:gpt-4o"]
+        )
+        targets = []
+        for entry in raw_models:
+            if ":" in entry:
+                p, m = entry.split(":", 1)
+                targets.append(ModelTargetConfig(provider=p.strip(), model=m.strip()))
+            else:
+                targets.append(ModelTargetConfig(provider=entry, model=entry))
+        res = await run_model_comparison_lab(
+            resume_text=arguments["resume_text"],
+            jd_text=arguments["jd_text"],
+            targets=targets,
+            trials=int(arguments.get("trials", 3)),
+        )
+        return build_model_comparison_markdown(res)
+
     if name == "run_fairness_benchmark":
         models = arguments.get(
             "models", ["qwen-max", "qwen-plus", "deepseek-v3", "qwen-turbo"]
@@ -264,7 +309,7 @@ async def handle_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "resumelens-mcp", "version": "1.2.0"},
+                "serverInfo": {"name": "resumelens-mcp", "version": "1.3.0"},
             },
         }
 

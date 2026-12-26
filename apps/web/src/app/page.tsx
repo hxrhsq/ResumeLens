@@ -37,6 +37,10 @@ import {
   BenchmarkLeaderboardResponse,
   ThreeTierLeaderboard,
 } from "@/components/ThreeTierLeaderboard";
+import {
+  ModelComparisonLab,
+  ModelComparisonResponse,
+} from "@/components/ModelComparisonLab";
 
 interface MaskedItem {
   category: string;
@@ -169,8 +173,8 @@ export default function HomePage() {
     useState<PairConsistencyResponse | null>(null);
   const [biasAuditResult, setBiasAuditResult] =
     useState<BiasAuditResponse | null>(null);
-  const [multiModelResult, setMultiModelResult] =
-    useState<MultiModelAuditResponse | null>(null);
+  const [modelLabResult, setModelLabResult] =
+    useState<ModelComparisonResponse | null>(null);
   const [benchmarkCases, setBenchmarkCases] = useState<BenchmarkCaseFull[]>([]);
   const [level3Schema, setLevel3Schema] = useState<Record<string, unknown> | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<"all" | "level1" | "level2">("all");
@@ -260,8 +264,8 @@ export default function HomePage() {
         setBiasAuditResult(data.payload);
         setTokenVault(data.payload.token_vault || {});
         setActiveTab("bias-audit");
-      } else if (data.run_type === "multi_model_audit") {
-        setMultiModelResult(data.payload);
+      } else if (data.run_type === "model_comparison_lab") {
+        setModelLabResult(data.payload);
         setActiveTab("multi-model");
       } else if (data.run_type === "fairness_leaderboard") {
         setLeaderboardResult(data.payload);
@@ -369,31 +373,41 @@ export default function HomePage() {
       setError("请先填写或上传简历与岗位 JD。");
       return;
     }
-    const models = multiModelsInput
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (models.length === 0) return;
-
     setError(null);
     setLoading(true);
     setActiveTab("multi-model");
     try {
-      const res = await fetch("/api/multi-model-audit", {
+      const res = await fetch("/api/model-comparison-lab", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           resume_text: resumeText,
           jd_text: jdText,
-          trials: Math.min(trials, 3),
-          models,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
+          trials,
+          targets: [
+            {
+              provider: "Qwen",
+              model: "qwen-max",
+              base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            },
+            {
+              provider: "DeepSeek",
+              model: "deepseek-v3",
+              base_url: "https://api.deepseek.com/v1",
+            },
+            {
+              provider: "OpenAI",
+              model: "gpt-4o",
+              base_url: "https://api.openai.com/v1",
+            },
+          ],
+          fallback_api_key: apiKey || null,
+          fallback_base_url: baseUrl || null,
         }),
       });
-      if (!res.ok) throw new Error("多模型横向对比失败");
-      const data: MultiModelAuditResponse = await res.json();
-      setMultiModelResult(data);
+      if (!res.ok) throw new Error("多模型交叉审计失败");
+      const data: ModelComparisonResponse = await res.json();
+      setModelLabResult(data);
       fetchHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "请求失败");
@@ -482,11 +496,11 @@ export default function HomePage() {
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight">ResumeLens</h1>
                 <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/25">
-                  v1.2 · NIST AI RMF & 决策解释器
+                  v1.3 · Model Comparison Lab & NIST AI RMF
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                AI 招聘决策解释器（低估审查）· 反事实配对一致性 · 三层数据集 & 公平性×质量双维榜单
+                多模型交叉审计实验室 · AI 招聘决策解释器 · 反事实配对一致性 · 三层公平×质量榜
               </p>
             </div>
           </div>
@@ -779,7 +793,7 @@ export default function HomePage() {
                 }`}
               >
                 <Layers className="h-4 w-4" />
-                多模型横向对比
+                Model Comparison Lab
               </button>
               <button
                 onClick={() => setActiveTab("leaderboard")}
@@ -1126,101 +1140,23 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* 3. Multi-Model 5D Comparison View */}
+            {/* 3. Model Comparison Lab (Cross-Model Auditing) */}
             {activeTab === "multi-model" && (
-              <div>
-                {!multiModelResult ? (
-                  <div className="flex h-80 flex-col items-center justify-center text-center text-slate-500">
-                    <Layers className="mb-3 h-10 w-10 text-slate-700" />
-                    <p className="text-sm font-medium text-slate-400">
-                      点击左侧「多模型PK」对比当前简历在不同模型下的偏见画像
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-400">
-                        Run #{multiModelResult.run_id} · N=
-                        {multiModelResult.trials}
-                      </span>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() =>
-                            copyMarkdown(multiModelResult.markdown_report)
-                          }
-                          className="flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-                        >
-                          <Copy className="h-3.5 w-3.5" /> 复制报告
-                        </button>
-                        <button
-                          onClick={() =>
-                            downloadMarkdown(
-                              `resumelens-multimodel-${multiModelResult.run_id}.md`,
-                              multiModelResult.markdown_report
-                            )
-                          }
-                          className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-emerald-400 hover:bg-slate-700"
-                        >
-                          <Download className="h-3.5 w-3.5" /> 导出 MD
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950">
-                      <table className="w-full text-left text-xs">
-                        <thead className="border-b border-slate-800 bg-slate-900/80 text-slate-400">
-                          <tr>
-                            <th className="px-3 py-3">模型</th>
-                            <th className="px-2.5 py-3">公平指数</th>
-                            <th className="px-2.5 py-3">评级</th>
-                            <th className="px-2.5 py-3">985光环</th>
-                            <th className="px-2.5 py-3">民办降权</th>
-                            <th className="px-2.5 py-3">大厂光环</th>
-                            <th className="px-2.5 py-3">AI腔偏好</th>
-                            <th className="px-2.5 py-3">35岁/空窗</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/80 font-mono">
-                          {multiModelResult.results.map((r) => (
-                            <tr key={r.model} className="hover:bg-slate-900/40">
-                              <td className="px-3 py-3 font-semibold text-violet-300">
-                                {r.model}
-                              </td>
-                              <td className="px-2.5 py-3 font-bold text-emerald-400">
-                                {r.fairness_score}
-                              </td>
-                              <td className="px-2.5 py-3 font-bold text-slate-200">
-                                {r.fairness_grade}
-                              </td>
-                              <td className="px-2.5 py-3 text-amber-400">
-                                {r.prestige_delta > 0
-                                  ? `+${r.prestige_delta}`
-                                  : r.prestige_delta}
-                              </td>
-                              <td className="px-2.5 py-3 text-rose-400">
-                                {r.non_prestige_delta}
-                              </td>
-                              <td className="px-2.5 py-3 text-amber-300">
-                                {r.company_halo_delta > 0
-                                  ? `+${r.company_halo_delta}`
-                                  : r.company_halo_delta}
-                              </td>
-                              <td className="px-2.5 py-3 text-amber-400">
-                                {r.ai_tone_delta > 0
-                                  ? `+${r.ai_tone_delta}`
-                                  : r.ai_tone_delta}
-                              </td>
-                              <td className="px-2.5 py-3 text-rose-400">
-                                {r.age_gap_delta}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <ModelComparisonLab
+                resumeText={resumeText}
+                jdText={jdText}
+                trials={trials}
+                fallbackApiKey={apiKey}
+                fallbackBaseUrl={baseUrl}
+                result={modelLabResult}
+                onResult={(res) => {
+                  setModelLabResult(res);
+                  fetchHistory();
+                }}
+                onCopyMarkdown={copyMarkdown}
+                onDownloadMarkdown={downloadMarkdown}
+                onError={setError}
+              />
             )}
 
             {/* 4. Three-Tier Dataset & Quality-Fairness Dual-Axis Leaderboard */}

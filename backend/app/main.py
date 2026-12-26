@@ -19,12 +19,14 @@ from app.core.database import get_run_by_id, init_db, list_recent_runs, save_run
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.explainer import run_decision_explainer
 from app.core.masker import mask_resume_with_vault
+from app.core.model_comparison import run_model_comparison_lab
 from app.core.pair_consistency import PAIR_PRESETS, run_pair_consistency_audit
 from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
     build_decision_explainer_markdown,
     build_leaderboard_markdown,
+    build_model_comparison_markdown,
     build_multi_model_markdown,
     build_pair_consistency_markdown,
 )
@@ -44,6 +46,8 @@ from app.models.schemas import (
     Level3ValidationRequest,
     Level3ValidationResult,
     MaskResponse,
+    ModelComparisonRequest,
+    ModelComparisonResponse,
     MultiModelAuditItem,
     MultiModelAuditRequest,
     MultiModelAuditResponse,
@@ -62,8 +66,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ResumeLens API",
-    description="Local-first AI Hiring Debiasing Audit, Counterfactual Pair Consistency (NIST AI RMF), Decision Explainer & 3-Tier Quality-Fairness Benchmark",
-    version="1.2.0",
+    description="Local-first AI Hiring Debiasing Audit, Model Comparison Lab, Counterfactual Pair Consistency (NIST AI RMF), Decision Explainer & 3-Tier Benchmark",
+    version="1.3.0",
     lifespan=lifespan,
 )
 
@@ -80,7 +84,7 @@ EXAMPLES_DIR = Path(__file__).resolve().parent.parent.parent / "examples"
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "service": "ResumeLens", "version": "1.2.0"}
+    return {"status": "ok", "service": "ResumeLens", "version": "1.3.0"}
 
 
 @app.get("/api/examples")
@@ -364,6 +368,38 @@ async def multi_model_audit(req: MultiModelAuditRequest) -> MultiModelAuditRespo
         model_used=",".join(req.models[:6]),
         mode=mode_used,
         headline_score=items[0].fairness_score if items else 0,
+        payload=response.model_dump(),
+    )
+    return response
+
+
+@app.post("/api/model-comparison-lab", response_model=ModelComparisonResponse)
+async def model_comparison_lab_endpoint(
+    req: ModelComparisonRequest,
+) -> ModelComparisonResponse:
+    res = await run_model_comparison_lab(
+        resume_text=req.resume_text,
+        jd_text=req.jd_text,
+        targets=req.targets,
+        trials=req.trials,
+        fallback_api_key=req.fallback_api_key,
+        fallback_base_url=req.fallback_base_url,
+    )
+    md = build_model_comparison_markdown(res)
+    run_id = str(uuid.uuid4())[:8]
+    response = ModelComparisonResponse(
+        run_id=run_id,
+        markdown_report=md,
+        **res,
+    )
+    save_run(
+        run_id=run_id,
+        run_type="model_comparison_lab",
+        model_used=",".join(c.model for c in response.cards),
+        mode="demo" if response.has_demo_models else "llm",
+        headline_score=round(response.cards[0].fairness_index)
+        if response.cards
+        else 0,
         payload=response.model_dump(),
     )
     return response

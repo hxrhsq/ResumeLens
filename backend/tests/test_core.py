@@ -264,11 +264,43 @@ def test_v1_api_endpoints_coach_and_5d_stats():
         assert len(ba.json()["variants"]) == 6
 
 
-def test_mcp_server_jsonrpc_protocol_v1_2():
+def test_v1_3_model_comparison_lab():
+    with TestClient(app) as client:
+        ex = client.get("/api/examples").json()
+        resp = client.post(
+            "/api/model-comparison-lab",
+            json={
+                "resume_text": ex["resume_text"],
+                "jd_text": ex["jd_text"],
+                "trials": 3,
+                "targets": [
+                    {"provider": "Qwen", "model": "qwen-max"},
+                    {"provider": "DeepSeek", "model": "deepseek-v3"},
+                    {"provider": "OpenAI", "model": "gpt-4o"},
+                    {"provider": "Qwen-Lite", "model": "qwen-turbo"},
+                ],
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["cards"]) == 4
+        assert len(data["dataset_fingerprint"]) == 16
+        assert data["has_demo_models"] is True
+        assert "并非真实线上模型实测结果" in data["disclaimer"]
+        ins = data["insights"]
+        assert ins["most_school_sensitive"]
+        assert ins["most_ai_tone_sensitive"]
+        assert ins["most_gap_punitive"]
+        assert ins["most_stable_model"]
+        assert data["reproducible_snapshot"]["schema_version"] == "resumelens-leaderboard-v1.3"
+        assert "Model Comparison Lab" in data["markdown_report"]
+
+
+def test_mcp_server_jsonrpc_protocol_v1_3():
     init_resp = asyncio.run(
         handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
     )
-    assert init_resp["result"]["serverInfo"]["version"] == "1.2.0"
+    assert init_resp["result"]["serverInfo"]["version"] == "1.3.0"
 
     list_resp = asyncio.run(
         handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
@@ -280,6 +312,7 @@ def test_mcp_server_jsonrpc_protocol_v1_2():
         "explain_hiring_decision",
         "audit_pair_consistency",
         "audit_hiring_bias",
+        "compare_models_cross_audit",
         "run_fairness_benchmark",
     } == tool_names
 
@@ -290,15 +323,14 @@ def test_mcp_server_jsonrpc_protocol_v1_2():
                 "id": 3,
                 "method": "tools/call",
                 "params": {
-                    "name": "explain_hiring_decision",
+                    "name": "compare_models_cross_audit",
                     "arguments": {
                         "resume_text": "张明远\n湘南科技学院（民办本科）\n项目：Python FastAPI 准确率提升 30%",
                         "jd_text": "招聘 Python FastAPI 开发实习生",
-                        "original_ai_score": 62,
                     },
                 },
             }
         )
     )
     assert call_resp["result"]["isError"] is False
-    assert "不构成对大模型内部机制的证明" in call_resp["result"]["content"][0]["text"]
+    assert "Model Comparison Lab" in call_resp["result"]["content"][0]["text"]
