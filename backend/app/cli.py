@@ -5,6 +5,7 @@ from pathlib import Path
 from app.core.benchmark import run_fairness_benchmark
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.explainer import run_decision_explainer
+from app.core.jd_normalizer import evaluate_resume_with_rubric, normalize_job_description
 from app.core.masker import mask_resume_with_vault
 from app.core.model_comparison import run_model_comparison_lab
 from app.core.pair_consistency import run_pair_consistency_audit
@@ -12,9 +13,11 @@ from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
     build_decision_explainer_markdown,
+    build_jd_normalizer_markdown,
     build_leaderboard_markdown,
     build_model_comparison_markdown,
     build_pair_consistency_markdown,
+    build_rubric_eval_markdown,
 )
 from app.models.schemas import ModelTargetConfig
 
@@ -39,6 +42,34 @@ async def _run(args: argparse.Namespace) -> None:
         if args.out:
             Path(args.out).write_text(md, encoding="utf-8")
             print(f"Benchmark leaderboard written to {args.out}")
+        else:
+            print(md)
+        return
+
+    if args.command == "normalize-jd":
+        if not args.jd:
+            raise SystemExit("--jd is required for normalize-jd")
+        jd_text = Path(args.jd).read_text(encoding="utf-8")
+        norm = await normalize_job_description(
+            jd_text=jd_text,
+            api_key=args.api_key,
+            base_url=args.base_url,
+            model=args.model,
+        )
+        md = build_jd_normalizer_markdown(norm)
+        if args.resume:
+            resume_text = Path(args.resume).read_text(encoding="utf-8")
+            ev = await evaluate_resume_with_rubric(
+                resume_text=resume_text,
+                requirements=norm["requirements"],
+                api_key=args.api_key,
+                base_url=args.base_url,
+                model=args.model,
+            )
+            md = md + "\n\n" + build_rubric_eval_markdown(ev)
+        if args.out:
+            Path(args.out).write_text(md, encoding="utf-8")
+            print(f"Normalized JD report written to {args.out}")
         else:
             print(md)
         return
@@ -163,10 +194,18 @@ async def _run(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ResumeLens v1.3 CLI")
+    parser = argparse.ArgumentParser(description="ResumeLens v1.4 CLI")
     parser.add_argument(
         "command",
-        choices=["unit-test", "bias-audit", "pair-audit", "explain", "compare", "benchmark"],
+        choices=[
+            "normalize-jd",
+            "unit-test",
+            "bias-audit",
+            "pair-audit",
+            "explain",
+            "compare",
+            "benchmark",
+        ],
     )
     parser.add_argument("--resume", default=None, help="Path to resume text file")
     parser.add_argument("--jd", default=None, help="Path to JD text file")

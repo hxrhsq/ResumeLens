@@ -18,6 +18,11 @@ from app.core.coach import generate_coach_questions, run_grounded_rewrite
 from app.core.database import get_run_by_id, init_db, list_recent_runs, save_run
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.explainer import run_decision_explainer
+from app.core.jd_normalizer import (
+    ROLE_PRESET_TEMPLATES,
+    evaluate_resume_with_rubric,
+    normalize_job_description,
+)
 from app.core.masker import mask_resume_with_vault
 from app.core.model_comparison import run_model_comparison_lab
 from app.core.pair_consistency import PAIR_PRESETS, run_pair_consistency_audit
@@ -25,10 +30,12 @@ from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
     build_decision_explainer_markdown,
+    build_jd_normalizer_markdown,
     build_leaderboard_markdown,
     build_model_comparison_markdown,
     build_multi_model_markdown,
     build_pair_consistency_markdown,
+    build_rubric_eval_markdown,
 )
 from app.core.stats import compute_fairness_grade, compute_fairness_index
 from app.models.schemas import (
@@ -43,6 +50,8 @@ from app.models.schemas import (
     DecisionExplainerResponse,
     GroundedRewriteRequest,
     GroundedRewriteResponse,
+    JDNormalizeRequest,
+    JDNormalizeResponse,
     Level3ValidationRequest,
     Level3ValidationResult,
     MaskResponse,
@@ -53,6 +62,8 @@ from app.models.schemas import (
     MultiModelAuditResponse,
     PairConsistencyRequest,
     PairConsistencyResponse,
+    RubricEvaluateRequest,
+    RubricEvaluateResponse,
     UnitTestRequest,
     UnitTestResponse,
 )
@@ -66,8 +77,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ResumeLens API",
-    description="Local-first AI Hiring Debiasing Audit, Model Comparison Lab, Counterfactual Pair Consistency (NIST AI RMF), Decision Explainer & 3-Tier Benchmark",
-    version="1.3.0",
+    description="Local-first AI Hiring Debiasing Audit, Job Requirement Normalizer, Model Comparison Lab, Counterfactual Pair Consistency (NIST AI RMF) & 3-Tier Benchmark",
+    version="1.4.0",
     lifespan=lifespan,
 )
 
@@ -84,7 +95,7 @@ EXAMPLES_DIR = Path(__file__).resolve().parent.parent.parent / "examples"
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "service": "ResumeLens", "version": "1.3.0"}
+    return {"status": "ok", "service": "ResumeLens", "version": "1.4.0"}
 
 
 @app.get("/api/examples")
@@ -121,6 +132,67 @@ def preview_mask(req: UnitTestRequest) -> MaskResponse:
         masked_items=masked_items,
         token_vault=token_vault,
     )
+
+
+@app.get("/api/jd-presets")
+def get_jd_presets() -> dict:
+    return {"presets": ROLE_PRESET_TEMPLATES}
+
+
+@app.post("/api/normalize-jd", response_model=JDNormalizeResponse)
+async def normalize_jd_endpoint(req: JDNormalizeRequest) -> JDNormalizeResponse:
+    res = await normalize_job_description(
+        jd_text=req.jd_text,
+        api_key=req.api_key,
+        base_url=req.base_url,
+        model=req.model,
+    )
+    md = build_jd_normalizer_markdown(res)
+    run_id = str(uuid.uuid4())[:8]
+    response = JDNormalizeResponse(
+        run_id=run_id,
+        markdown_report=md,
+        **res,
+    )
+    save_run(
+        run_id=run_id,
+        run_type="jd_normalizer",
+        model_used=response.model_used,
+        mode=response.mode,
+        headline_score=response.comparability_score_after,
+        payload=response.model_dump(),
+    )
+    return response
+
+
+@app.post("/api/rubric-evaluate", response_model=RubricEvaluateResponse)
+async def rubric_evaluate_endpoint(
+    req: RubricEvaluateRequest,
+) -> RubricEvaluateResponse:
+    res = await evaluate_resume_with_rubric(
+        resume_text=req.resume_text,
+        requirements=req.requirements,
+        mask_pii=req.mask_pii,
+        api_key=req.api_key,
+        base_url=req.base_url,
+        model=req.model,
+    )
+    md = build_rubric_eval_markdown(res)
+    run_id = str(uuid.uuid4())[:8]
+    response = RubricEvaluateResponse(
+        run_id=run_id,
+        markdown_report=md,
+        **res,
+    )
+    save_run(
+        run_id=run_id,
+        run_type="rubric_evaluate",
+        model_used=response.model_used,
+        mode=response.mode,
+        headline_score=round(response.standardized_total_score),
+        payload=response.model_dump(),
+    )
+    return response
 
 
 @app.post("/api/unit-test", response_model=UnitTestResponse)

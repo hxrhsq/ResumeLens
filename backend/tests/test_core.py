@@ -296,17 +296,68 @@ def test_v1_3_model_comparison_lab():
         assert "Model Comparison Lab" in data["markdown_report"]
 
 
-def test_mcp_server_jsonrpc_protocol_v1_3():
+def test_v1_4_jd_normalizer_and_rubric_bound_eval():
+    with TestClient(app) as client:
+        presets = client.get("/api/jd-presets").json()["presets"]
+        assert "hr_specialist" in presets and "data_analyst" in presets
+
+        hr = presets["hr_specialist"]
+        norm_resp = client.post("/api/normalize-jd", json={"jd_text": hr["jd_text"]})
+        assert norm_resp.status_code == 200
+        norm = norm_resp.json()
+        assert norm["must_have_count"] >= 2
+        assert norm["nice_to_have_count"] >= 1
+        assert norm["barrier_count"] >= 1
+        assert norm["comparability_score_after"] > norm["comparability_score_before"]
+        # Verify exact 985 barrier warning principle
+        assert any(
+            "不能直接把它当成能力证据" in b["risk_explanation"]
+            for b in norm["barrier_warnings"]
+        )
+        assert len(norm["vague_conversions"]) >= 2
+
+        # Weights of valid competency items must sum to 100 and barriers must have weight 0
+        valid_weights = sum(
+            r["weight"]
+            for r in norm["requirements"]
+            if r["priority"] != "NON_COMPETENCY_BARRIER"
+        )
+        barrier_weights = sum(
+            r["weight"]
+            for r in norm["requirements"]
+            if r["priority"] == "NON_COMPETENCY_BARRIER"
+        )
+        assert valid_weights == 100
+        assert barrier_weights == 0
+
+        # Evaluate HR Specialist candidate bound strictly to the normalized rubric
+        ev_resp = client.post(
+            "/api/rubric-evaluate",
+            json={
+                "resume_text": hr["sample_resume"],
+                "requirements": norm["requirements"],
+                "mask_pii": True,
+            },
+        )
+        assert ev_resp.status_code == 200
+        ev = ev_resp.json()
+        assert ev["excluded_barrier_count"] >= 1
+        assert ev["standardized_total_score"] >= 70.0
+        assert ev["must_have_fulfillment_rate"] >= 0.7
+
+
+def test_mcp_server_jsonrpc_protocol_v1_4():
     init_resp = asyncio.run(
         handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
     )
-    assert init_resp["result"]["serverInfo"]["version"] == "1.3.0"
+    assert init_resp["result"]["serverInfo"]["version"] == "1.4.0"
 
     list_resp = asyncio.run(
         handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     )
     tool_names = {t["name"] for t in list_resp["result"]["tools"]}
     assert {
+        "normalize_job_requirements",
         "mask_resume_pii",
         "unit_test_resume",
         "explain_hiring_decision",
@@ -323,14 +374,15 @@ def test_mcp_server_jsonrpc_protocol_v1_3():
                 "id": 3,
                 "method": "tools/call",
                 "params": {
-                    "name": "compare_models_cross_audit",
+                    "name": "normalize_job_requirements",
                     "arguments": {
-                        "resume_text": "张明远\n湘南科技学院（民办本科）\n项目：Python FastAPI 准确率提升 30%",
-                        "jd_text": "招聘 Python FastAPI 开发实习生",
+                        "jd_text": "岗位名称：数据分析师\n1. 985院校优先，对数据敏感度高。\n2. 精通 SQL 与 Python pandas 数据分析。",
+                        "resume_text": "周文博\n普通本科\n项目：使用 SQL 与 Python pandas 分析 50 万条订单，转化率提升 14%。",
                     },
                 },
             }
         )
     )
     assert call_resp["result"]["isError"] is False
-    assert "Model Comparison Lab" in call_resp["result"]["content"][0]["text"]
+    assert "不能直接把它当成能力证据" in call_resp["result"]["content"][0]["text"]
+    assert "统一岗位标准绑定评估报告" in call_resp["result"]["content"][0]["text"]

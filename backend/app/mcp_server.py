@@ -14,6 +14,7 @@ from typing import Any, Dict, Optional
 from app.core.benchmark import run_fairness_benchmark
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.explainer import run_decision_explainer
+from app.core.jd_normalizer import evaluate_resume_with_rubric, normalize_job_description
 from app.core.masker import mask_resume_with_vault
 from app.core.model_comparison import run_model_comparison_lab
 from app.core.pair_consistency import run_pair_consistency_audit
@@ -21,14 +22,36 @@ from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
     build_decision_explainer_markdown,
+    build_jd_normalizer_markdown,
     build_leaderboard_markdown,
     build_model_comparison_markdown,
     build_pair_consistency_markdown,
+    build_rubric_eval_markdown,
 )
 from app.models.schemas import ModelTargetConfig
 
 
 MCP_TOOLS = [
+    {
+        "name": "normalize_job_requirements",
+        "description": (
+            "Job Requirement Normalizer: decompose a raw JD (e.g., HR Specialist, Data Analyst, Engineer) "
+            "into Must-Have vs. Nice-to-Have requirements, convert vague buzzwords into verifiable rubric items, "
+            "flag unreasonable non-competency barriers (such as '985 preferred' or age limits), "
+            "and optionally evaluate a resume bound strictly to the normalized standard."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jd_text": {"type": "string", "description": "Raw Job Description text."},
+                "resume_text": {
+                    "type": "string",
+                    "description": "Optional candidate resume text to evaluate against the normalized rubric.",
+                },
+            },
+            "required": ["jd_text"],
+        },
+    },
     {
         "name": "mask_resume_pii",
         "description": (
@@ -188,6 +211,17 @@ MCP_TOOLS = [
 
 
 async def handle_tool_call(name: str, arguments: Dict[str, Any]) -> str:
+    if name == "normalize_job_requirements":
+        norm = await normalize_job_description(jd_text=arguments["jd_text"])
+        md = build_jd_normalizer_markdown(norm)
+        if arguments.get("resume_text"):
+            ev = await evaluate_resume_with_rubric(
+                resume_text=arguments["resume_text"],
+                requirements=norm["requirements"],
+            )
+            md = md + "\n\n" + build_rubric_eval_markdown(ev)
+        return md
+
     if name == "mask_resume_pii":
         masked_text, items, vault = mask_resume_with_vault(arguments["resume_text"])
         return json.dumps(
@@ -309,7 +343,7 @@ async def handle_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "resumelens-mcp", "version": "1.3.0"},
+                "serverInfo": {"name": "resumelens-mcp", "version": "1.4.0"},
             },
         }
 

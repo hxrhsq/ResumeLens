@@ -20,6 +20,7 @@ import {
   Trophy,
   GitCompare,
   FileSearch,
+  ClipboardCheck,
 } from "lucide-react";
 import { BiasDivergingChart, BiasRadarChart } from "@/components/Charts";
 import { ResumeHighlighter } from "@/components/ResumeHighlighter";
@@ -41,6 +42,11 @@ import {
   ModelComparisonLab,
   ModelComparisonResponse,
 } from "@/components/ModelComparisonLab";
+import {
+  JDNormalizeResponse,
+  JobNormalizerPanel,
+  RubricEvaluateResponse,
+} from "@/components/JobNormalizerPanel";
 
 interface MaskedItem {
   category: string;
@@ -154,17 +160,23 @@ export default function HomePage() {
   );
 
   const [activeTab, setActiveTab] = useState<
+    | "jd-normalizer"
     | "decision-explainer"
     | "pair-consistency"
     | "unit-test"
     | "bias-audit"
     | "multi-model"
     | "leaderboard"
-  >("decision-explainer");
+  >("jd-normalizer");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
+  const [isRubricBound, setIsRubricBound] = useState(false);
 
+  const [jdNormResult, setJdNormResult] =
+    useState<JDNormalizeResponse | null>(null);
+  const [rubricEvalResult, setRubricEvalResult] =
+    useState<RubricEvaluateResponse | null>(null);
   const [explainerResult, setExplainerResult] =
     useState<DecisionExplainerResponse | null>(null);
   const [unitTestResult, setUnitTestResult] =
@@ -209,6 +221,7 @@ export default function HomePage() {
 
   const loadExamples = async () => {
     setError(null);
+    setIsRubricBound(false);
     try {
       const res = await fetch("/api/examples");
       if (!res.ok) throw new Error("无法加载示例数据，请确认后端已启动。");
@@ -249,7 +262,13 @@ export default function HomePage() {
       const res = await fetch(`/api/history/${runId}`);
       if (!res.ok) return;
       const data = await res.json();
-      if (data.run_type === "decision_explainer") {
+      if (data.run_type === "jd_normalizer") {
+        setJdNormResult(data.payload);
+        setActiveTab("jd-normalizer");
+      } else if (data.run_type === "rubric_evaluate") {
+        setRubricEvalResult(data.payload);
+        setActiveTab("jd-normalizer");
+      } else if (data.run_type === "decision_explainer") {
         setExplainerResult(data.payload);
         setActiveTab("decision-explainer");
       } else if (data.run_type === "unit_test") {
@@ -496,11 +515,11 @@ export default function HomePage() {
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight">ResumeLens</h1>
                 <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/25">
-                  v1.3 · Model Comparison Lab & NIST AI RMF
+                  v1.4 · 岗位标准规范器 & 多模型交叉审计
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                多模型交叉审计实验室 · AI 招聘决策解释器 · 反事实配对一致性 · 三层公平×质量榜
+                岗位要求规范器（必要/加分/门槛剥离）· 决策解释器 · 反事实配对一致性 · 多模型交叉审计
               </p>
             </div>
           </div>
@@ -665,12 +684,22 @@ export default function HomePage() {
           )}
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-            <label className="mb-2 block text-sm font-semibold">
-              目标岗位 JD（Job Description）
-            </label>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label className="block text-sm font-semibold">
+                目标岗位 JD（Job Description）
+              </label>
+              {isRubricBound && (
+                <span className="rounded-full bg-lime-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-lime-300 ring-1 ring-lime-500/35">
+                  ✓ 已绑定规范化统一岗位标准
+                </span>
+              )}
+            </div>
             <textarea
               value={jdText}
-              onChange={(e) => setJdText(e.target.value)}
+              onChange={(e) => {
+                setJdText(e.target.value);
+                setIsRubricBound(false);
+              }}
               rows={5}
               placeholder="粘贴目标岗位职责与任职要求..."
               className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs leading-relaxed text-slate-200 focus:border-emerald-500 focus:outline-none"
@@ -741,6 +770,17 @@ export default function HomePage() {
             {/* Navigation Tabs */}
             <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
               <button
+                onClick={() => setActiveTab("jd-normalizer")}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  activeTab === "jd-normalizer"
+                    ? "bg-lime-500/15 text-lime-300 ring-1 ring-lime-500/35"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <ClipboardCheck className="h-4 w-4" />
+                岗位标准规范器 (JD)
+              </button>
+              <button
                 onClick={() => setActiveTab("decision-explainer")}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
                   activeTab === "decision-explainer"
@@ -807,6 +847,42 @@ export default function HomePage() {
                 三层数据集 & 公平×质量榜
               </button>
             </div>
+
+            {/* 000. Job Requirement Normalizer & Rubric-Bound Evaluator */}
+            {activeTab === "jd-normalizer" && (
+              <JobNormalizerPanel
+                resumeText={resumeText}
+                jdText={jdText}
+                maskPii={maskPii}
+                apiKey={apiKey}
+                baseUrl={baseUrl}
+                model={model}
+                normResult={jdNormResult}
+                evalResult={rubricEvalResult}
+                onNormResult={(res) => {
+                  setJdNormResult(res);
+                  fetchHistory();
+                }}
+                onEvalResult={(res) => {
+                  setRubricEvalResult(res);
+                  if (res) fetchHistory();
+                }}
+                onLoadPresetScenario={(newResume, newJd) => {
+                  setResumeText(newResume);
+                  setJdText(newJd);
+                  setIsRubricBound(false);
+                  syncMaskVault(newResume);
+                }}
+                onBindCanonicalJd={(canonical) => {
+                  setJdText(canonical);
+                  setIsRubricBound(true);
+                }}
+                onHighlightQuote={(q) => setHighlightedQuote(q)}
+                onCopyMarkdown={copyMarkdown}
+                onDownloadMarkdown={downloadMarkdown}
+                onError={setError}
+              />
+            )}
 
             {/* 00. AI Hiring Decision Explainer View */}
             {activeTab === "decision-explainer" && (

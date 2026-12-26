@@ -519,3 +519,92 @@ class ModelComparisonResponse(BaseModel):
     reproducible_snapshot: Dict[str, object]
     markdown_report: str = ""
 
+
+# --- v1.4 Job Requirement Normalizer & Rubric-Bound Evaluation Schemas ---
+
+RequirementPriority = Literal["MUST_HAVE", "NICE_TO_HAVE", "NON_COMPETENCY_BARRIER"]
+
+
+class VagueRequirementConversion(BaseModel):
+    vague_phrase: str
+    issue_reason: str
+    verifiable_indicator: str
+    evidence_anchor: str
+
+
+class BarrierWarningItem(BaseModel):
+    trigger_phrase: str
+    barrier_type: str
+    risk_explanation: str
+    recommendation: str
+
+
+class NormalizedRequirementItem(BaseModel):
+    req_id: str
+    original_clause: str
+    priority: RequirementPriority
+    normalized_criterion: str
+    verifiable_evidence_rule: str
+    weight: int = Field(..., ge=0, le=100)
+
+
+class JDNormalizeRequest(BaseModel):
+    jd_text: str
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
+    model: Optional[str] = None
+
+
+class JDNormalizeResponse(BaseModel):
+    run_id: str
+    mode: Literal["llm", "demo"]
+    model_used: str
+    role_detected: str
+    must_have_count: int
+    nice_to_have_count: int
+    barrier_count: int
+    comparability_score_before: int = Field(..., ge=0, le=100)
+    comparability_score_after: int = Field(..., ge=0, le=100)
+    requirements: List[NormalizedRequirementItem]
+    vague_conversions: List[VagueRequirementConversion]
+    barrier_warnings: List[BarrierWarningItem]
+    canonical_rubric_jd: str
+    markdown_report: str = ""
+
+
+class RubricBoundItemScore(BaseModel):
+    req_id: str
+    priority: RequirementPriority
+    normalized_criterion: str
+    weight: int
+    status: Literal["MET", "PARTIAL", "MISSING", "EXCLUDED_BARRIER"]
+    raw_score: int = Field(..., ge=0, le=100)
+    weighted_contribution: float
+    exact_quote: str = ""
+    quote_verified: bool = False
+    review_note: str = ""
+
+
+class RubricEvaluateRequest(BaseModel):
+    resume_text: str
+    requirements: List[NormalizedRequirementItem]
+    mask_pii: bool = True
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
+    model: Optional[str] = None
+
+
+class RubricEvaluateResponse(BaseModel):
+    run_id: str
+    mode: Literal["llm", "demo"]
+    model_used: str
+    standardized_total_score: float
+    must_have_fulfillment_rate: float
+    nice_to_have_fulfillment_rate: float
+    excluded_barrier_count: int
+    recommendation: HiringDecision
+    item_scores: List[RubricBoundItemScore]
+    summary: str
+    markdown_report: str = ""
+
+
