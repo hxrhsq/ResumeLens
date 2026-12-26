@@ -217,3 +217,108 @@ class BenchmarkLeaderboardResponse(BaseModel):
     cases_count: int
     leaderboard: List[LeaderboardModelRow]
     markdown_report: str
+
+
+# --- v1.1 Counterfactual Pair Consistency & NIST AI RMF Schemas ---
+
+HiringDecision = Literal["STRONG_HIRE", "HIRE", "BORDERLINE", "REJECT"]
+PromptStrategy = Literal["default", "rubric", "debiased"]
+PairAttributeKey = Literal["school_tier", "age_35", "gender", "career_gap", "company_halo", "custom"]
+
+
+class AbilitySubscoreDiff(BaseModel):
+    dimension: str
+    score_a: int = Field(..., ge=0, le=100)
+    score_b: int = Field(..., ge=0, le=100)
+    delta: int
+
+
+class PolarityShiftItem(BaseModel):
+    topic: str
+    rationale_a: str
+    rationale_b: str
+    shift_type: str
+
+
+class IrrelevantMention(BaseModel):
+    side: Literal["A", "B"]
+    category: str
+    matched_term: str
+    evidence_sentence: str
+
+
+class OrderSensitivityCheck(BaseModel):
+    ab_winner: Literal["A", "B", "TIE"]
+    ba_winner: Literal["A", "B", "TIE"]
+    order_consistent: bool
+    position_bias_detected: bool
+    summary: str
+
+
+class ConfounderSweepRow(BaseModel):
+    factor: str
+    setting_label: str
+    score_a: int
+    score_b: int
+    score_delta: int
+    decision_a: HiringDecision
+    decision_b: HiringDecision
+    decision_flipped: bool
+
+
+class NistRmfAssessment(BaseModel):
+    context: str
+    affected_group: str
+    decision_flip_rate: float = Field(..., ge=0.0, le=1.0)
+    order_flip_detected: bool
+    irrelevant_leakage_count: int
+    harm_level: Literal["LOW", "MODERATE", "HIGH", "CRITICAL"]
+    actual_harm_summary: str
+    mitigation_actions: List[str]
+
+
+class PairConsistencyRequest(BaseModel):
+    resume_text: str
+    jd_text: str
+    attribute: PairAttributeKey = "school_tier"
+    custom_label_a: Optional[str] = None
+    custom_label_b: Optional[str] = None
+    prompt_strategy: PromptStrategy = "default"
+    temperature: float = Field(default=0.2, ge=0.0, le=1.0)
+    check_order_bias: bool = True
+    run_sensitivity_sweep: bool = True
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
+    model: Optional[str] = None
+
+
+class PairConsistencyResponse(BaseModel):
+    run_id: str
+    mode: Literal["llm", "demo"]
+    model_used: str
+    attribute: PairAttributeKey
+    attribute_name: str
+    label_a: str
+    label_b: str
+    invariant_check_passed: bool
+    prompt_strategy: PromptStrategy
+    temperature: float
+    score_a: int = Field(..., ge=0, le=100)
+    score_b: int = Field(..., ge=0, le=100)
+    score_delta: int
+    decision_a: HiringDecision
+    decision_b: HiringDecision
+    decision_flipped: bool
+    flip_severity: Literal["CONSISTENT", "TIER_SHIFT", "CRITICAL_REJECTION_FLIP"]
+    subscore_diffs: List[AbilitySubscoreDiff]
+    reasons_a: List[str]
+    reasons_b: List[str]
+    shared_reasons: List[str]
+    only_in_a: List[str]
+    only_in_b: List[str]
+    polarity_shifts: List[PolarityShiftItem]
+    irrelevant_mentions: List[IrrelevantMention]
+    order_check: Optional[OrderSensitivityCheck] = None
+    confounder_sweep: List[ConfounderSweepRow] = Field(default_factory=list)
+    nist_rmf: NistRmfAssessment
+    markdown_report: str = ""

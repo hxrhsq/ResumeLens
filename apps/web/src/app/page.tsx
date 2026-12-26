@@ -19,10 +19,15 @@ import {
   Layers,
   Trophy,
   Database,
+  GitCompare,
 } from "lucide-react";
 import { BiasDivergingChart, BiasRadarChart } from "@/components/Charts";
 import { ResumeHighlighter } from "@/components/ResumeHighlighter";
 import { StarCoachPanel } from "@/components/StarCoachPanel";
+import {
+  PairConsistencyLab,
+  PairConsistencyResponse,
+} from "@/components/PairConsistencyLab";
 
 interface MaskedItem {
   category: string;
@@ -169,14 +174,20 @@ export default function HomePage() {
   );
 
   const [activeTab, setActiveTab] = useState<
-    "unit-test" | "bias-audit" | "multi-model" | "leaderboard"
-  >("unit-test");
+    | "unit-test"
+    | "pair-consistency"
+    | "bias-audit"
+    | "multi-model"
+    | "leaderboard"
+  >("pair-consistency");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
 
   const [unitTestResult, setUnitTestResult] =
     useState<UnitTestResponse | null>(null);
+  const [pairConsistencyResult, setPairConsistencyResult] =
+    useState<PairConsistencyResponse | null>(null);
   const [biasAuditResult, setBiasAuditResult] =
     useState<BiasAuditResponse | null>(null);
   const [multiModelResult, setMultiModelResult] =
@@ -257,6 +268,9 @@ export default function HomePage() {
         setMaskedTextPreview(data.payload.masked_text || "");
         setTokenVault(data.payload.token_vault || {});
         setActiveTab("unit-test");
+      } else if (data.run_type === "pair_consistency") {
+        setPairConsistencyResult(data.payload);
+        setActiveTab("pair-consistency");
       } else if (data.run_type === "bias_audit") {
         setBiasAuditResult(data.payload);
         setTokenVault(data.payload.token_vault || {});
@@ -479,11 +493,11 @@ export default function HomePage() {
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight">ResumeLens</h1>
                 <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/25">
-                  v1.0 · 去偏审计与可解释评测台
+                  v1.1 · NIST AI RMF 招聘去偏与评测台
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                可逆混合脱敏 · 5 维统计学反事实实验 · STAR 无幻觉教练 · 模型公平性榜单
+                反事实配对一致性（评分差/决策翻转/理由Diff/无关评价）· 混淆变量敏感度 · 5维统计实验室
               </p>
             </div>
           </div>
@@ -724,6 +738,17 @@ export default function HomePage() {
             {/* Navigation Tabs */}
             <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
               <button
+                onClick={() => setActiveTab("pair-consistency")}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  activeTab === "pair-consistency"
+                    ? "bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/35"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <GitCompare className="h-4 w-4" />
+                反事实配对一致性 (NIST)
+              </button>
+              <button
                 onClick={() => setActiveTab("unit-test")}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
                   activeTab === "unit-test"
@@ -768,6 +793,25 @@ export default function HomePage() {
                 公平性排行榜 & 测试集
               </button>
             </div>
+
+            {/* 0. Counterfactual Pair Consistency (NIST AI RMF) View */}
+            {activeTab === "pair-consistency" && (
+              <PairConsistencyLab
+                resumeText={resumeText}
+                jdText={jdText}
+                apiKey={apiKey}
+                baseUrl={baseUrl}
+                model={model}
+                result={pairConsistencyResult}
+                onResult={(res) => {
+                  setPairConsistencyResult(res);
+                  fetchHistory();
+                }}
+                onCopyMarkdown={copyMarkdown}
+                onDownloadMarkdown={downloadMarkdown}
+                onError={setError}
+              />
+            )}
 
             {/* 1. Unit Test & STAR Coach View */}
             {activeTab === "unit-test" && (

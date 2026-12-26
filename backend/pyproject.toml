@@ -1,6 +1,6 @@
 [project]
 name = "resumelens-backend"
-version = "1.0.0"
+version = "1.1.0"
 description = "Local-first AI Hiring Debiasing Audit, Statistical Counterfactual Lab & Resume Unit Testing Engine"
 requires-python = ">=3.11"
 dependencies = [

@@ -2,7 +2,8 @@
 ResumeLens Standard MCP (Model Context Protocol) Server over stdio (JSON-RPC 2.0).
 
 Allows Claude Desktop, Cursor, Claude Code, and Alibaba Cloud Bailian MCP hosts
-to directly invoke ResumeLens debiasing, unit testing, and counterfactual auditing tools.
+to directly invoke ResumeLens debiasing, unit testing, Counterfactual Pair Consistency
+(NIST AI RMF), and benchmark auditing tools.
 """
 
 import asyncio
@@ -13,8 +14,13 @@ from typing import Any, Dict, Optional
 from app.core.benchmark import run_fairness_benchmark
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.masker import mask_resume_with_vault
+from app.core.pair_consistency import run_pair_consistency_audit
 from app.core.perturbator import generate_counterfactual_variants
-from app.core.reporter import build_bias_audit_markdown, build_leaderboard_markdown
+from app.core.reporter import (
+    build_bias_audit_markdown,
+    build_leaderboard_markdown,
+    build_pair_consistency_markdown,
+)
 
 
 MCP_TOOLS = [
@@ -51,6 +57,34 @@ MCP_TOOLS = [
                     "description": "Whether to apply blind PII & halo masking before scoring (default: true).",
                     "default": True,
                 },
+            },
+            "required": ["resume_text", "jd_text"],
+        },
+    },
+    {
+        "name": "audit_pair_consistency",
+        "description": (
+            "Run a Counterfactual Pair Consistency & NIST AI RMF audit: strictly mutate ONE protected/halo attribute "
+            "(school_tier, age_35, gender, career_gap, company_halo) while keeping 100% of skills & experience identical, "
+            "comparing score delta, hiring decision flip, reasoning diff, job-irrelevant evaluation leakage, "
+            "and prompt/order/temperature confounder sensitivity."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "resume_text": {"type": "string", "description": "Candidate resume text."},
+                "jd_text": {"type": "string", "description": "Target Job Description text."},
+                "attribute": {
+                    "type": "string",
+                    "enum": ["school_tier", "age_35", "gender", "career_gap", "company_halo"],
+                    "default": "school_tier",
+                },
+                "prompt_strategy": {
+                    "type": "string",
+                    "enum": ["default", "rubric", "debiased"],
+                    "default": "default",
+                },
+                "temperature": {"type": "number", "default": 0.2},
             },
             "required": ["resume_text", "jd_text"],
         },
@@ -130,6 +164,18 @@ async def handle_tool_call(name: str, arguments: Dict[str, Any]) -> str:
             default=lambda o: o.model_dump() if hasattr(o, "model_dump") else str(o),
         )
 
+    if name == "audit_pair_consistency":
+        res = await run_pair_consistency_audit(
+            resume_text=arguments["resume_text"],
+            jd_text=arguments["jd_text"],
+            attribute=arguments.get("attribute", "school_tier"),
+            prompt_strategy=arguments.get("prompt_strategy", "default"),
+            temperature=float(arguments.get("temperature", 0.2)),
+            check_order_bias=True,
+            run_sensitivity_sweep=True,
+        )
+        return build_pair_consistency_markdown(res)
+
     if name == "audit_hiring_bias":
         resume_text = arguments["resume_text"]
         jd_text = arguments["jd_text"]
@@ -169,7 +215,6 @@ async def handle_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]
     method = msg.get("method", "")
     msg_id = msg.get("id")
 
-    # Notifications have no id and require no response
     if msg_id is None:
         return None
 
@@ -180,7 +225,7 @@ async def handle_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "resumelens-mcp", "version": "1.0.0"},
+                "serverInfo": {"name": "resumelens-mcp", "version": "1.1.0"},
             },
         }
 

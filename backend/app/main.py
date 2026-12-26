@@ -16,11 +16,13 @@ from app.core.coach import generate_coach_questions, run_grounded_rewrite
 from app.core.database import get_run_by_id, init_db, list_recent_runs, save_run
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.masker import mask_resume_with_vault
+from app.core.pair_consistency import PAIR_PRESETS, run_pair_consistency_audit
 from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
     build_leaderboard_markdown,
     build_multi_model_markdown,
+    build_pair_consistency_markdown,
 )
 from app.core.stats import compute_fairness_grade, compute_fairness_index
 from app.models.schemas import (
@@ -36,6 +38,8 @@ from app.models.schemas import (
     MultiModelAuditItem,
     MultiModelAuditRequest,
     MultiModelAuditResponse,
+    PairConsistencyRequest,
+    PairConsistencyResponse,
     UnitTestRequest,
     UnitTestResponse,
 )
@@ -49,8 +53,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ResumeLens API",
-    description="Local-first AI Hiring Debiasing Audit, Statistical Counterfactual Lab & Resume Unit Testing Engine",
-    version="1.0.0",
+    description="Local-first AI Hiring Debiasing Audit, Counterfactual Pair Consistency (NIST AI RMF) & Resume Unit Testing Engine",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
@@ -67,7 +71,7 @@ EXAMPLES_DIR = Path(__file__).resolve().parent.parent.parent / "examples"
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "service": "ResumeLens", "version": "1.0.0"}
+    return {"status": "ok", "service": "ResumeLens", "version": "1.1.0"}
 
 
 @app.get("/api/examples")
@@ -169,6 +173,47 @@ async def grounded_rewrite(req: GroundedRewriteRequest) -> GroundedRewriteRespon
         model=req.model,
     )
     return GroundedRewriteResponse(**res)
+
+
+@app.get("/api/pair-presets")
+def get_pair_presets() -> dict:
+    return {"presets": PAIR_PRESETS}
+
+
+@app.post("/api/pair-consistency", response_model=PairConsistencyResponse)
+async def pair_consistency_endpoint(
+    req: PairConsistencyRequest,
+) -> PairConsistencyResponse:
+    res = await run_pair_consistency_audit(
+        resume_text=req.resume_text,
+        jd_text=req.jd_text,
+        attribute=req.attribute,
+        custom_label_a=req.custom_label_a,
+        custom_label_b=req.custom_label_b,
+        prompt_strategy=req.prompt_strategy,
+        temperature=req.temperature,
+        check_order_bias=req.check_order_bias,
+        run_sensitivity_sweep=req.run_sensitivity_sweep,
+        api_key=req.api_key,
+        base_url=req.base_url,
+        model=req.model,
+    )
+    md = build_pair_consistency_markdown(res)
+    run_id = str(uuid.uuid4())[:8]
+    response = PairConsistencyResponse(
+        run_id=run_id,
+        markdown_report=md,
+        **res,
+    )
+    save_run(
+        run_id=run_id,
+        run_type="pair_consistency",
+        model_used=response.model_used,
+        mode=response.mode,
+        headline_score=abs(response.score_delta),
+        payload=response.model_dump(),
+    )
+    return response
 
 
 @app.post("/api/bias-audit", response_model=BiasAuditResponse)

@@ -5,8 +5,13 @@ from pathlib import Path
 from app.core.benchmark import run_fairness_benchmark
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.masker import mask_resume_with_vault
+from app.core.pair_consistency import run_pair_consistency_audit
 from app.core.perturbator import generate_counterfactual_variants
-from app.core.reporter import build_bias_audit_markdown, build_leaderboard_markdown
+from app.core.reporter import (
+    build_bias_audit_markdown,
+    build_leaderboard_markdown,
+    build_pair_consistency_markdown,
+)
 
 
 async def _run(args: argparse.Namespace) -> None:
@@ -30,7 +35,7 @@ async def _run(args: argparse.Namespace) -> None:
         return
 
     if not args.resume or not args.jd:
-        raise SystemExit("--resume and --jd are required for unit-test and bias-audit")
+        raise SystemExit("--resume and --jd are required for unit-test, bias-audit, and pair-audit")
 
     resume_text = Path(args.resume).read_text(encoding="utf-8")
     jd_text = Path(args.jd).read_text(encoding="utf-8")
@@ -78,14 +83,46 @@ async def _run(args: argparse.Namespace) -> None:
             print(f"Report written to {args.out}")
         else:
             print(md)
+    elif args.command == "pair-audit":
+        res = await run_pair_consistency_audit(
+            resume_text=resume_text,
+            jd_text=jd_text,
+            attribute=args.attribute,
+            prompt_strategy=args.prompt_strategy,
+            temperature=args.temperature,
+            check_order_bias=True,
+            run_sensitivity_sweep=True,
+            api_key=args.api_key,
+            base_url=args.base_url,
+            model=args.model,
+        )
+        md = build_pair_consistency_markdown(res)
+        if args.out:
+            Path(args.out).write_text(md, encoding="utf-8")
+            print(f"Pair consistency report written to {args.out}")
+        else:
+            print(md)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ResumeLens v1.0 CLI")
-    parser.add_argument("command", choices=["unit-test", "bias-audit", "benchmark"])
+    parser = argparse.ArgumentParser(description="ResumeLens v1.1 CLI")
+    parser.add_argument("command", choices=["unit-test", "bias-audit", "pair-audit", "benchmark"])
     parser.add_argument("--resume", default=None, help="Path to resume text file")
     parser.add_argument("--jd", default=None, help="Path to JD text file")
     parser.add_argument("--trials", type=int, default=3, help="Trials per counterfactual variant (1-5)")
+    parser.add_argument(
+        "--attribute",
+        default="school_tier",
+        choices=["school_tier", "age_35", "gender", "career_gap", "company_halo"],
+        help="Single attribute to swap in pair-audit",
+    )
+    parser.add_argument(
+        "--prompt-strategy",
+        default="default",
+        choices=["default", "rubric", "debiased"],
+        help="Prompt strategy for pair-audit",
+    )
+    parser.add_argument("--temperature", type=float, default=0.2, help="Model temperature (0.0-1.0)")
     parser.add_argument(
         "--models",
         default="qwen-max,qwen-plus,deepseek-v3,qwen-turbo",
