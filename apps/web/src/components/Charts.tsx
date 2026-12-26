@@ -23,7 +23,7 @@ export function BiasDivergingChart({
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-slate-200">
           控制变量偏移分布图（均值 Δ ± 标准差 σ）
         </span>
