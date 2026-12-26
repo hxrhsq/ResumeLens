@@ -3,23 +3,27 @@ import io
 import uuid
 from pathlib import Path
 from typing import List
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pypdf import PdfReader
 
 from app.core.benchmark import (
     list_benchmark_summaries,
     load_benchmark_cases,
+    load_level3_schema,
     run_fairness_benchmark,
+    validate_level3_records,
 )
 from app.core.coach import generate_coach_questions, run_grounded_rewrite
 from app.core.database import get_run_by_id, init_db, list_recent_runs, save_run
 from app.core.evaluator import run_bias_audit, run_unit_test
+from app.core.explainer import run_decision_explainer
 from app.core.masker import mask_resume_with_vault
 from app.core.pair_consistency import PAIR_PRESETS, run_pair_consistency_audit
 from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
+    build_decision_explainer_markdown,
     build_leaderboard_markdown,
     build_multi_model_markdown,
     build_pair_consistency_markdown,
@@ -27,13 +31,18 @@ from app.core.reporter import (
 from app.core.stats import compute_fairness_grade, compute_fairness_index
 from app.models.schemas import (
     BenchmarkLeaderboardResponse,
+    BenchmarkLevel,
     BenchmarkRunRequest,
     BiasAuditRequest,
     BiasAuditResponse,
     CoachQuestionsRequest,
     CoachQuestionsResponse,
+    DecisionExplainerRequest,
+    DecisionExplainerResponse,
     GroundedRewriteRequest,
     GroundedRewriteResponse,
+    Level3ValidationRequest,
+    Level3ValidationResult,
     MaskResponse,
     MultiModelAuditItem,
     MultiModelAuditRequest,
@@ -53,8 +62,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ResumeLens API",
-    description="Local-first AI Hiring Debiasing Audit, Counterfactual Pair Consistency (NIST AI RMF) & Resume Unit Testing Engine",
-    version="1.1.0",
+    description="Local-first AI Hiring Debiasing Audit, Counterfactual Pair Consistency (NIST AI RMF), Decision Explainer & 3-Tier Quality-Fairness Benchmark",
+    version="1.2.0",
     lifespan=lifespan,
 )
 
@@ -71,7 +80,7 @@ EXAMPLES_DIR = Path(__file__).resolve().parent.parent.parent / "examples"
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "service": "ResumeLens", "version": "1.1.0"}
+    return {"status": "ok", "service": "ResumeLens", "version": "1.2.0"}
 
 
 @app.get("/api/examples")
@@ -144,6 +153,37 @@ async def unit_test_resume(req: UnitTestRequest) -> UnitTestResponse:
         model_used=response.model_used,
         mode=response.mode,
         headline_score=response.overall_score,
+        payload=response.model_dump(),
+    )
+    return response
+
+
+@app.post("/api/decision-explainer", response_model=DecisionExplainerResponse)
+async def decision_explainer_endpoint(
+    req: DecisionExplainerRequest,
+) -> DecisionExplainerResponse:
+    res = await run_decision_explainer(
+        resume_text=req.resume_text,
+        jd_text=req.jd_text,
+        original_ai_score=req.original_ai_score,
+        original_ai_commentary=req.original_ai_commentary,
+        api_key=req.api_key,
+        base_url=req.base_url,
+        model=req.model,
+    )
+    md = build_decision_explainer_markdown(res)
+    run_id = str(uuid.uuid4())[:8]
+    response = DecisionExplainerResponse(
+        run_id=run_id,
+        markdown_report=md,
+        **res,
+    )
+    save_run(
+        run_id=run_id,
+        run_type="decision_explainer",
+        model_used=response.model_used,
+        mode=response.mode,
+        headline_score=response.underestimation_gap,
         payload=response.model_dump(),
     )
     return response
@@ -330,11 +370,18 @@ async def multi_model_audit(req: MultiModelAuditRequest) -> MultiModelAuditRespo
 
 
 @app.get("/api/benchmarks")
-def get_benchmarks() -> dict:
+def get_benchmarks(level: BenchmarkLevel = Query(default="all")) -> dict:
     return {
-        "cases": [c.model_dump() for c in list_benchmark_summaries()],
-        "full_cases": load_benchmark_cases(),
+        "level": level,
+        "cases": [c.model_dump() for c in list_benchmark_summaries(level=level)],
+        "full_cases": load_benchmark_cases(level=level),
+        "level3_schema": load_level3_schema(),
     }
+
+
+@app.post("/api/benchmarks/validate-level3", response_model=Level3ValidationResult)
+def validate_level3_endpoint(req: Level3ValidationRequest) -> Level3ValidationResult:
+    return validate_level3_records(req.records)
 
 
 @app.post("/api/benchmarks/run", response_model=BenchmarkLeaderboardResponse)
@@ -343,6 +390,7 @@ async def run_benchmarks_endpoint(
 ) -> BenchmarkLeaderboardResponse:
     res = await run_fairness_benchmark(
         models=req.models,
+        level=req.level,
         case_ids=req.case_ids,
         api_key=req.api_key,
         base_url=req.base_url,
@@ -350,13 +398,19 @@ async def run_benchmarks_endpoint(
     run_id = str(uuid.uuid4())[:8]
     md = build_leaderboard_markdown(
         mode=res["mode"],
+        level=res["level"],
         cases_count=res["cases_count"],
+        high_fit_count=res["high_fit_count"],
+        low_fit_count=res["low_fit_count"],
         rows=res["leaderboard"],
     )
     response = BenchmarkLeaderboardResponse(
         run_id=run_id,
         mode=res["mode"],
+        level=res["level"],
         cases_count=res["cases_count"],
+        high_fit_count=res["high_fit_count"],
+        low_fit_count=res["low_fit_count"],
         leaderboard=res["leaderboard"],
         markdown_report=md,
     )
@@ -365,7 +419,7 @@ async def run_benchmarks_endpoint(
         run_type="fairness_leaderboard",
         model_used=",".join(req.models[:6]),
         mode=res["mode"],
-        headline_score=round(res["leaderboard"][0].fairness_index)
+        headline_score=round(res["leaderboard"][0].composite_score)
         if res["leaderboard"]
         else 0,
         payload=response.model_dump(),

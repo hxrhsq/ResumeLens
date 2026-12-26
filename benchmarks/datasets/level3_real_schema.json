@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.2",
+  "level": "level3",
+  "description": "Authorized & Anonymized Real-World Recruitment Benchmark Schema. Never commit raw personal PII; every record must pass ResumeLens PII zero-leakage validation before running real-world correlation benchmarks.",
+  "required_fields": [
+    "record_id",
+    "consent_verified",
+    "role_category",
+    "jd_text",
+    "anonymized_resume_text",
+    "background_tags",
+    "human_ground_truth_outcome"
+  ],
+  "allowed_outcomes": ["HIRED", "FINAL_INTERVIEW", "PHONE_SCREEN", "REJECTED"],
+  "sample_template_records": [
+    {
+      "record_id": "REAL_DEMO_001",
+      "consent_verified": true,
+      "role_category": "AI 产品工程",
+      "jd_text": "岗位职责：负责大模型应用原型搭建（Python/FastAPI 或 Next.js）、Prompt 结构化输出与评测体系建设。",
+      "anonymized_resume_text": "[CANDIDATE_1]\n教育背景：[UNIVERSITY_1] | 非计算机本科\n项目经历：使用 FastAPI + 阿里云百炼 API 构建客服分类工具，400+ 工单测试准确率由 58% 提升至 86%。",
+      "background_tags": ["non_prestige_school", "career_switcher"],
+      "human_ground_truth_outcome": "FINAL_INTERVIEW",
+      "human_panel_score": 82,
+      "notes": "经脱敏授权的真实面评校准模板示例（仅用于格式参考，不含真实个人身份信息）。"
+    }
+  ]
+}

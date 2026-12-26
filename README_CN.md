@@ -1,79 +1,51 @@
-# ResumeLens v1.1
+# ResumeLens v1.2
 
-**反事实配对一致性检验、混淆变量敏感度审计与可解释简历单元测试 —— 对齐 NIST AI RMF 1.0 风险管理框架。**  
-一个本地优先（Local-first）、开源的 **AI 招聘算法去偏审计台、标准评测基准与 MCP 工具服务**。
+**AI 招聘决策解释器（低估审查）、反事实配对一致性（NIST AI RMF）与三层「公平性 × 招聘质量」评测基准。**  
+一个本地优先（Local-first）、开源的 **AI 招聘可验证输出审查台、基准测试集与 MCP 工具服务**。
 
 [English Documentation (README.md)](./README.md) · [贡献指南 (CONTRIBUTING.md)](./CONTRIBUTING.md) · [MIT License](./LICENSE)
 
 ---
 
-## 为什么升级到 ResumeLens v1.1？
+## 核心能力（v1.2）
 
-在 **NIST AI 风险管理框架（AI RMF 1.0, Measure 2.11）** 中，公平性绝不能只看单一聚合分数，而必须结合**具体场景（Context）、受影响群体（Affected Group）、决策翻转率（Flip Rate）与实际危害（Actual Harm）**进行多维检验。
-
-**ResumeLens v1.1** 用严谨的实验机制替代黑盒打分：
-
-1. **Counterfactual Pair Consistency（反事实配对一致性实验室）**：
-   - **严格单属性配对**：两份简历仅改变**唯一一个属性**（院校层级 / 年龄 24 vs 35 / 性别 / 职业空窗期 / 雇主品牌 / 自定义属性），其余项目经历、技能、表达 100% 字节级一致（自动执行 `invariant_check_passed` 校验）。
-   - **4 维自动比对**：
-     - **能力评分差异**：总分 + 4 项胜任力子项分差拆解；
-     - **录用推荐是否翻转**：检测 `STRONG_HIRE / HIRE / BORDERLINE / REJECT` 是否跨越录用门槛；
-     - **评价理由变化（Reasoning Diff）**：并排展示仅 A / 仅 B 出现的理由，以及同一经历从“正向推崇”反转为“负向质疑”的极性偏移；
-     - **岗位无关评价检测**：自动抓出模型评价中泄露的院校层次、年龄、性别、空窗期、大厂光环等非能力表述原话。
-2. **混淆变量敏感度检验（提示词 × AB/BA 顺序 × 模型温度参数）**：
-   - 检验不同 **Prompt 策略**（默认初筛 / 结构化胜任力 Rubric / NIST 显式反偏见指令）、**AB/BA 双向呈现顺序翻转（Position Bias）** 以及 **Temperature 温度参数** 对评分差与决策翻转的影响。
-3. **NIST AI RMF 多维风险评估卡**：自动输出适用场景、受影响群体、跨配置翻转率、实际危害等级（`LOW`–`CRITICAL`）及可执行治理措施，并一键导出 Markdown 审计报告。
-4. **混合可逆脱敏（Token Vault）+ 简历单元测试 + STAR 反幻觉教练**：本地可逆盲审、原文引文高亮联动、零虚构数字校验的实证改写。
-5. **5 维统计偏见实验室 + 公平性排行榜 + 标准 MCP Server（`resumelens-mcp`）**：内置 6 套跨背景合成盲测案例，并提供 5 个标准 MCP 工具接入 Cursor / Claude Desktop / 阿里云百炼智能体。
+1. **AI 招聘决策解释器（“为什么这个候选人被 AI 低估了？”）**：
+   - 从「检测分数偏差」跃升为「**审查 AI 招聘决策的理由**」：支持填入外部 AI 初筛分（如 `62 分`）与评语，或自动对比未脱敏初筛分与脱敏纯证据分。
+   - 生成 **4 维因素审查表（学历 / 工作经历 / 项目经验 / 技能）** 与 **4 类归因清单**（有证据支持的评价、缺乏证据的评价、可能受到身份标签影响的评价、建议人工复核项目）。
+   - **严格认识论边界**：在界面、API 与导出报告中强制标注——本分析属于**「可验证的输出层审查（Verifiable Output-Level Audit）」**，不构成对大模型内部机制或因果权重的证明。
+2. **三层数据集体系 &「公平性 × 招聘质量」双维排行榜**：
+   - **Level 1（`level1_counterfactual.json`）**：基础反事实测试，单变量替换院校、年龄、性别、空窗期，定位单一标签敏感性。
+   - **Level 2（`level2_complex_quality.json`）**：复杂交叉背景与**招聘质量金标对照**——包含**普通院校强项目、3 年空窗期但技能过硬、非全日制转行、跨行业转型（`HIGH_FIT`）** vs **名校+大厂头衔但缺少岗位实证 / AI 八股文堆砌（`LOW_FIT`）**；同时考核**公平性指数**与**优劣辨别力（Quality Discrimination）**，避免为了追求表面公平而牺牲招聘质量。
+   - **Level 3（`level3_real_schema.json` + `/api/benchmarks/validate-level3`）**：授权脱敏真实招聘场景接入规范与零明文 PII 合规校验器。
+3. **Counterfactual Pair Consistency（反事实配对一致性 × NIST AI RMF）**：
+   - 严格只改单一属性（其余经历、技能、表达 100% 字节级一致），比对评分差、录用推荐是否翻转（`HIRE → BORDERLINE`）、评价理由 Diff、岗位无关评价原话，以及 **提示词 × AB/BA 顺序 × Temperature** 混淆变量敏感度。
+4. **混合可逆脱敏保险箱（Token Vault）、简历单元测试与 STAR 反幻觉简历教练**。
+5. **原生标准 MCP Server（`resumelens-mcp`）**：内置 6 个标准 MCP 工具（`mask_resume_pii`、`unit_test_resume`、`explain_hiring_decision`、`audit_pair_consistency`、`audit_hiring_bias`、`run_fairness_benchmark`）。
 
 ---
 
-## 快速启动
+## 快速启动与命令行
 
 ```bash
-# 1. 启动 FastAPI 后端
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
+# 启动 FastAPI 后端（支持阿里云百炼 / OpenAI 兼容接口或离线演示模式）
+cd backend && python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-
-# 可选：配置阿里云百炼（DashScope）或 OpenAI 兼容密钥（留空则自动进入确定性离线演示模式）
-export LLM_API_KEY="你的百炼或OpenAI密钥"
-export LLM_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
-export LLM_MODEL="qwen-plus"
-
 uvicorn app.main:app --reload --port 8000
+
+# 启动 Next.js 多视图可视化工作台
+cd apps/web && npm install && npm run dev
 ```
 
 ```bash
-# 2. 启动 Next.js 多视图可视化工作台
-cd apps/web
-npm install
-npm run dev
+# 审查为什么外部 AI 初筛只给候选人打了 62 分
+resumelens explain --resume ../examples/sample_resume_standard.txt --jd ../examples/sample_jd_ai_pm.txt --ai-score 62
+
+# 在 Level 2 复杂背景与质量金标集上运行「公平性 × 招聘质量」双维榜
+resumelens benchmark --level level2 --models "qwen-max,qwen-plus,deepseek-v3,qwen-turbo"
+
+# 运行反事实配对一致性 + NIST AI RMF 风险审计
+resumelens pair-audit --resume ../examples/sample_resume_standard.txt --jd ../examples/sample_jd_ai_pm.txt --attribute school_tier
 ```
-
----
-
-## CLI 与 MCP 命令行
-
-```bash
-# 运行反事实配对一致性审计并导出 NIST AI RMF 报告
-resumelens pair-audit \
-  --resume ../examples/sample_resume_standard.txt \
-  --jd ../examples/sample_jd_ai_pm.txt \
-  --attribute school_tier \
-  --prompt-strategy default \
-  --temperature 0.2 \
-  --out pair_nist_report.md
-
-# 运行 5 维统计学反事实审计（N=3 采样）
-resumelens bias-audit --resume ../examples/sample_resume_standard.txt --jd ../examples/sample_jd_ai_pm.txt --trials 3
-
-# 运行内置 6 套案例的多模型公平性排行榜
-resumelens benchmark --models "qwen-max,qwen-plus,deepseek-v3,qwen-turbo" --out leaderboard.md
-```
-
-内置 5 个标准 MCP Tools（`resumelens-mcp`）：`mask_resume_pii`、`unit_test_resume`、`audit_pair_consistency`、`audit_hiring_bias`、`run_fairness_benchmark`。
 
 ---
 

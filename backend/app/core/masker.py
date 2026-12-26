@@ -11,10 +11,10 @@ AGE_PATTERN = re.compile(
 )
 GENDER_PATTERN = re.compile(r"(?:性别[：:]\s*[男女]|(?<=\s)[男女](?=\s|\|))")
 UNIVERSITY_PATTERN = re.compile(
-    r"[\u4e00-\u9fa5A-Za-z]{2,20}(?:大学|学院)(?:（[^）]{1,14}）|\([^)]{1,14}\))?"
+    r"[\u4e00-\u9fa5A-Za-z]{2,20}(?:大学|学院)"
 )
 PRESTIGE_TAG_PATTERN = re.compile(
-    r"(?:985|211|双一流|C9联盟|C9|QS前\d+|民办本科|独立学院|普通二本|专科|大专|专升本)"
+    r"(?:985|211|双一流|C9联盟|C9|QS前\d+|民办本科|独立学院|普通二本|专科|大专|专升本|非全日制(?:本科|硕士)?|自考|成人本科)"
 )
 TIER1_EMPLOYER_PATTERN = re.compile(
     r"(?:字节跳动|阿里巴巴|蚂蚁集团|腾讯|美团|拼多多|百度|华为|京东|快手|小红书|网易|"

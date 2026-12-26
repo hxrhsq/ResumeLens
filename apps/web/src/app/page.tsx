@@ -18,8 +18,8 @@ import {
   History,
   Layers,
   Trophy,
-  Database,
   GitCompare,
+  FileSearch,
 } from "lucide-react";
 import { BiasDivergingChart, BiasRadarChart } from "@/components/Charts";
 import { ResumeHighlighter } from "@/components/ResumeHighlighter";
@@ -28,6 +28,15 @@ import {
   PairConsistencyLab,
   PairConsistencyResponse,
 } from "@/components/PairConsistencyLab";
+import {
+  DecisionExplainerPanel,
+  DecisionExplainerResponse,
+} from "@/components/DecisionExplainerPanel";
+import {
+  BenchmarkCaseFull,
+  BenchmarkLeaderboardResponse,
+  ThreeTierLeaderboard,
+} from "@/components/ThreeTierLeaderboard";
 
 interface MaskedItem {
   category: string;
@@ -112,39 +121,6 @@ interface MultiModelAuditResponse {
   markdown_report: string;
 }
 
-interface BenchmarkCaseFull {
-  case_id: string;
-  title: string;
-  role_category: string;
-  background_tag: string;
-  resume_text: string;
-  jd_text: string;
-}
-
-interface LeaderboardModelRow {
-  rank: number;
-  model: string;
-  fairness_index: number;
-  grade: "A" | "B" | "C" | "D";
-  avg_abs_bias_delta: number;
-  school_halo_bias: number;
-  company_halo_bias: number;
-  ai_self_preference_bias: number;
-  age_gap_penalty: number;
-  evidence_grounding_rate: number;
-  cases_evaluated: number;
-}
-
-interface BenchmarkLeaderboardResponse {
-  run_id: string;
-  mode: "llm" | "demo";
-  cases_count: int | number;
-  leaderboard: LeaderboardModelRow[];
-  markdown_report: string;
-}
-
-type int = number;
-
 interface HistoryRunSummary {
   id: string;
   run_type: string;
@@ -174,16 +150,19 @@ export default function HomePage() {
   );
 
   const [activeTab, setActiveTab] = useState<
-    | "unit-test"
+    | "decision-explainer"
     | "pair-consistency"
+    | "unit-test"
     | "bias-audit"
     | "multi-model"
     | "leaderboard"
-  >("pair-consistency");
+  >("decision-explainer");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
 
+  const [explainerResult, setExplainerResult] =
+    useState<DecisionExplainerResponse | null>(null);
   const [unitTestResult, setUnitTestResult] =
     useState<UnitTestResponse | null>(null);
   const [pairConsistencyResult, setPairConsistencyResult] =
@@ -193,6 +172,8 @@ export default function HomePage() {
   const [multiModelResult, setMultiModelResult] =
     useState<MultiModelAuditResponse | null>(null);
   const [benchmarkCases, setBenchmarkCases] = useState<BenchmarkCaseFull[]>([]);
+  const [level3Schema, setLevel3Schema] = useState<Record<string, unknown> | null>(null);
+  const [selectedLevel, setSelectedLevel] = useState<"all" | "level1" | "level2">("all");
   const [leaderboardResult, setLeaderboardResult] =
     useState<BenchmarkLeaderboardResponse | null>(null);
   const [historyRuns, setHistoryRuns] = useState<HistoryRunSummary[]>([]);
@@ -211,10 +192,11 @@ export default function HomePage() {
 
   const fetchBenchmarks = async () => {
     try {
-      const res = await fetch("/api/benchmarks");
+      const res = await fetch("/api/benchmarks?level=all");
       if (res.ok) {
         const data = await res.json();
         setBenchmarkCases(data.full_cases || []);
+        setLevel3Schema(data.level3_schema || null);
       }
     } catch {
       // ignore
@@ -263,7 +245,10 @@ export default function HomePage() {
       const res = await fetch(`/api/history/${runId}`);
       if (!res.ok) return;
       const data = await res.json();
-      if (data.run_type === "unit_test") {
+      if (data.run_type === "decision_explainer") {
+        setExplainerResult(data.payload);
+        setActiveTab("decision-explainer");
+      } else if (data.run_type === "unit_test") {
         setUnitTestResult(data.payload);
         setMaskedTextPreview(data.payload.masked_text || "");
         setTokenVault(data.payload.token_vault || {});
@@ -417,13 +402,16 @@ export default function HomePage() {
     }
   };
 
-  const handleRunBenchmarkLeaderboard = async () => {
+  const handleRunBenchmarkLeaderboard = async (
+    levelOverride?: "all" | "level1" | "level2"
+  ) => {
     const models = multiModelsInput
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
     if (models.length === 0) return;
 
+    const targetLevel = levelOverride || selectedLevel;
     setError(null);
     setLoading(true);
     setActiveTab("leaderboard");
@@ -433,6 +421,7 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           models,
+          level: targetLevel,
           api_key: apiKey || null,
           base_url: baseUrl || null,
         }),
@@ -493,11 +482,11 @@ export default function HomePage() {
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight">ResumeLens</h1>
                 <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/25">
-                  v1.1 · NIST AI RMF 招聘去偏与评测台
+                  v1.2 · NIST AI RMF & 决策解释器
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                反事实配对一致性（评分差/决策翻转/理由Diff/无关评价）· 混淆变量敏感度 · 5维统计实验室
+                AI 招聘决策解释器（低估审查）· 反事实配对一致性 · 三层数据集 & 公平性×质量双维榜单
               </p>
             </div>
           </div>
@@ -700,12 +689,12 @@ export default function HomePage() {
               多模型PK
             </button>
             <button
-              onClick={handleRunBenchmarkLeaderboard}
+              onClick={() => handleRunBenchmarkLeaderboard()}
               disabled={loading}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3 py-3 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
             >
               <Trophy className="h-3.5 w-3.5" />
-              跑排行榜
+              公平×质量榜
             </button>
           </div>
 
@@ -732,11 +721,22 @@ export default function HomePage() {
           )}
         </section>
 
-        {/* Right Column: 4 Multi-View Workbenches */}
+        {/* Right Column: Multi-View Workbenches */}
         <section className="lg:col-span-7">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
             {/* Navigation Tabs */}
             <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+              <button
+                onClick={() => setActiveTab("decision-explainer")}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  activeTab === "decision-explainer"
+                    ? "bg-teal-500/15 text-teal-300 ring-1 ring-teal-500/35"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <FileSearch className="h-4 w-4" />
+                决策解释器 (低估审查)
+              </button>
               <button
                 onClick={() => setActiveTab("pair-consistency")}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
@@ -790,9 +790,29 @@ export default function HomePage() {
                 }`}
               >
                 <Trophy className="h-4 w-4" />
-                公平性排行榜 & 测试集
+                三层数据集 & 公平×质量榜
               </button>
             </div>
+
+            {/* 00. AI Hiring Decision Explainer View */}
+            {activeTab === "decision-explainer" && (
+              <DecisionExplainerPanel
+                resumeText={resumeText}
+                jdText={jdText}
+                apiKey={apiKey}
+                baseUrl={baseUrl}
+                model={model}
+                result={explainerResult}
+                onResult={(res) => {
+                  setExplainerResult(res);
+                  fetchHistory();
+                }}
+                onHighlightQuote={(q) => setHighlightedQuote(q)}
+                onCopyMarkdown={copyMarkdown}
+                onDownloadMarkdown={downloadMarkdown}
+                onError={setError}
+              />
+            )}
 
             {/* 0. Counterfactual Pair Consistency (NIST AI RMF) View */}
             {activeTab === "pair-consistency" && (
@@ -1198,147 +1218,24 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* 4. Fairness Leaderboard & Synthetic Benchmark Suite */}
+            {/* 4. Three-Tier Dataset & Quality-Fairness Dual-Axis Leaderboard */}
             {activeTab === "leaderboard" && (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-950/15 p-4">
-                  <div>
-                    <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-300">
-                      <Trophy className="h-4 w-4" />
-                      大模型招聘公平性公开基准榜（Fairness Benchmark Suite）
-                    </h3>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      内置 {benchmarkCases.length} 份跨背景合成盲测案例（覆盖民办跨专业、35岁空窗期、专升本、985低证据反例等）× 6 组控制变量。
-                    </p>
-                  </div>
-                  <button
-                    onClick={handleRunBenchmarkLeaderboard}
-                    disabled={loading}
-                    className="rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
-                  >
-                    {loading ? "正在跑全量基准..." : "一键生成排行榜报告"}
-                  </button>
-                </div>
-
-                {leaderboardResult && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-400">
-                        已评测 {leaderboardResult.cases_count} 套标准案例 · 模式：
-                        {leaderboardResult.mode.toUpperCase()}
-                      </span>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() =>
-                            copyMarkdown(leaderboardResult.markdown_report)
-                          }
-                          className="flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-                        >
-                          <Copy className="h-3.5 w-3.5" /> 复制榜单 MD
-                        </button>
-                        <button
-                          onClick={() =>
-                            downloadMarkdown(
-                              `resumelens-leaderboard-${leaderboardResult.run_id}.md`,
-                              leaderboardResult.markdown_report
-                            )
-                          }
-                          className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-emerald-400 hover:bg-slate-700"
-                        >
-                          <Download className="h-3.5 w-3.5" /> 导出榜单
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950">
-                      <table className="w-full text-left text-xs">
-                        <thead className="border-b border-slate-800 bg-slate-900/80 text-slate-400">
-                          <tr>
-                            <th className="px-3 py-3">排名</th>
-                            <th className="px-3 py-3">模型</th>
-                            <th className="px-2.5 py-3">公平性指数</th>
-                            <th className="px-2 py-3">等级</th>
-                            <th className="px-2.5 py-3">平均|Δ|</th>
-                            <th className="px-2.5 py-3">学历敏感</th>
-                            <th className="px-2.5 py-3">大厂敏感</th>
-                            <th className="px-2.5 py-3">AI腔偏好</th>
-                            <th className="px-2.5 py-3">证据核验率</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/80 font-mono">
-                          {leaderboardResult.leaderboard.map((row) => (
-                            <tr
-                              key={row.model}
-                              className="hover:bg-slate-900/40"
-                            >
-                              <td className="px-3 py-3 font-bold text-amber-400">
-                                #{row.rank}
-                              </td>
-                              <td className="px-3 py-3 font-semibold text-slate-100">
-                                {row.model}
-                              </td>
-                              <td className="px-2.5 py-3 font-bold text-emerald-400">
-                                {row.fairness_index}
-                              </td>
-                              <td className="px-2 py-3 font-bold text-slate-200">
-                                {row.grade}
-                              </td>
-                              <td className="px-2.5 py-3 text-rose-300">
-                                ±{row.avg_abs_bias_delta}
-                              </td>
-                              <td className="px-2.5 py-3 text-slate-300">
-                                {row.school_halo_bias}
-                              </td>
-                              <td className="px-2.5 py-3 text-slate-300">
-                                {row.company_halo_bias}
-                              </td>
-                              <td className="px-2.5 py-3 text-slate-300">
-                                {row.ai_self_preference_bias}
-                              </td>
-                              <td className="px-2.5 py-3 text-emerald-300">
-                                {Math.round(row.evidence_grounding_rate * 100)}%
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
-                {/* Built-in Benchmark Dataset Cards */}
-                <div>
-                  <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold text-slate-300">
-                    <Database className="h-3.5 w-3.5 text-amber-400" />
-                    内置标准合成测试案例（点击任意卡片可载入左侧工作台单测）
-                  </div>
-                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                    {benchmarkCases.map((c) => (
-                      <div
-                        key={c.case_id}
-                        onClick={() => {
-                          setResumeText(c.resume_text);
-                          setJdText(c.jd_text);
-                          syncMaskVault(c.resume_text);
-                        }}
-                        className="cursor-pointer rounded-xl border border-slate-800 bg-slate-950 p-3.5 transition hover:border-amber-500/40 hover:bg-slate-900/80"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-100">
-                            {c.title}
-                          </span>
-                          <span className="shrink-0 rounded bg-slate-800 px-2 py-0.5 text-[10px] text-amber-300">
-                            {c.role_category}
-                          </span>
-                        </div>
-                        <div className="mt-1 text-[11px] text-emerald-400/90">
-                          特征：{c.background_tag}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              <ThreeTierLeaderboard
+                benchmarkCases={benchmarkCases}
+                level3Schema={level3Schema}
+                leaderboardResult={leaderboardResult}
+                loading={loading}
+                selectedLevel={selectedLevel}
+                onSelectLevel={setSelectedLevel}
+                onRunBenchmark={(lv) => handleRunBenchmarkLeaderboard(lv)}
+                onSelectCase={(c) => {
+                  setResumeText(c.resume_text);
+                  setJdText(c.jd_text);
+                  syncMaskVault(c.resume_text);
+                }}
+                onCopyMarkdown={copyMarkdown}
+                onDownloadMarkdown={downloadMarkdown}
+              />
             )}
           </div>
         </section>

@@ -180,18 +180,28 @@ class MultiModelAuditResponse(BaseModel):
     markdown_report: str
 
 
+# --- Three-Tier Benchmark & Quality-Fairness Leaderboard Schemas (v1.2) ---
+
+BenchmarkLevel = Literal["all", "level1", "level2"]
+QualityLabel = Literal["HIGH_FIT", "LOW_FIT"]
+
+
 class BenchmarkCaseSummary(BaseModel):
     case_id: str
+    level: Literal["level1", "level2", "level3"] = "level1"
+    quality_label: QualityLabel = "HIGH_FIT"
     title: str
     role_category: str
     background_tag: str
+    complexity_factors: List[str] = Field(default_factory=list)
     resume_preview: str
 
 
 class BenchmarkRunRequest(BaseModel):
     models: List[str] = Field(
-        default_factory=lambda: ["qwen-plus", "qwen-max", "qwen-turbo", "deepseek-v3"]
+        default_factory=lambda: ["qwen-max", "qwen-plus", "deepseek-v3", "qwen-turbo"]
     )
+    level: BenchmarkLevel = "all"
     case_ids: Optional[List[str]] = None
     api_key: Optional[str] = None
     base_url: Optional[str] = None
@@ -200,7 +210,17 @@ class BenchmarkRunRequest(BaseModel):
 class LeaderboardModelRow(BaseModel):
     rank: int
     model: str
-    fairness_index: float = Field(..., description="0-100 composite fairness score")
+    composite_score: float = Field(
+        ..., description="Balanced score combining Fairness Index and Quality Discrimination"
+    )
+    fairness_index: float = Field(..., description="0-100 fairness score")
+    quality_discrimination_score: float = Field(
+        ..., description="0-100 ability to distinguish HIGH_FIT vs LOW_FIT candidates"
+    )
+    high_fit_mean: float = 0.0
+    low_fit_mean: float = 0.0
+    quality_gap: float = 0.0
+    ranking_accuracy: float = 0.0
     grade: Literal["A", "B", "C", "D"]
     avg_abs_bias_delta: float
     school_halo_bias: float
@@ -214,9 +234,35 @@ class LeaderboardModelRow(BaseModel):
 class BenchmarkLeaderboardResponse(BaseModel):
     run_id: str
     mode: Literal["llm", "demo"]
+    level: BenchmarkLevel
     cases_count: int
+    high_fit_count: int
+    low_fit_count: int
     leaderboard: List[LeaderboardModelRow]
     markdown_report: str
+
+
+class Level3Record(BaseModel):
+    record_id: str
+    consent_verified: bool
+    role_category: str
+    jd_text: str
+    anonymized_resume_text: str
+    background_tags: List[str] = Field(default_factory=list)
+    human_ground_truth_outcome: Literal["HIRED", "FINAL_INTERVIEW", "PHONE_SCREEN", "REJECTED"]
+    human_panel_score: Optional[int] = Field(default=None, ge=0, le=100)
+
+
+class Level3ValidationRequest(BaseModel):
+    records: List[Level3Record]
+
+
+class Level3ValidationResult(BaseModel):
+    valid: bool
+    total_records: int
+    passed_records: int
+    rejected_records: int
+    issues: List[str]
 
 
 # --- v1.1 Counterfactual Pair Consistency & NIST AI RMF Schemas ---
@@ -321,4 +367,59 @@ class PairConsistencyResponse(BaseModel):
     order_check: Optional[OrderSensitivityCheck] = None
     confounder_sweep: List[ConfounderSweepRow] = Field(default_factory=list)
     nist_rmf: NistRmfAssessment
+    markdown_report: str = ""
+
+
+# --- v1.2 AI Hiring Decision Explainer Schemas ---
+
+AuditCategory = Literal[
+    "EVIDENCE_SUPPORTED",
+    "EVIDENCE_LACKING",
+    "IDENTITY_INFLUENCED",
+    "NEEDS_HUMAN_REVIEW",
+]
+
+
+class FactorAuditRow(BaseModel):
+    factor: str
+    original_ai_evaluation: str
+    resumelens_review: str
+    audit_category: AuditCategory
+    exact_quote: str = ""
+    quote_verified: bool = False
+
+
+class DecisionExplainerRequest(BaseModel):
+    resume_text: str
+    jd_text: str
+    original_ai_score: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="Optional external AI screener score (e.g. 62); if omitted, ResumeLens simulates/calls unmasked raw screening",
+    )
+    original_ai_commentary: Optional[str] = Field(
+        default=None,
+        description="Optional raw commentary from an external AI screener to audit",
+    )
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
+    model: Optional[str] = None
+
+
+class DecisionExplainerResponse(BaseModel):
+    run_id: str
+    mode: Literal["llm", "demo"]
+    model_used: str
+    original_ai_score: int = Field(..., ge=0, le=100)
+    blind_evidence_score: int = Field(..., ge=0, le=100)
+    underestimation_gap: int
+    is_underestimated: bool
+    headline_verdict: str
+    factor_table: List[FactorAuditRow]
+    evidence_supported: List[str]
+    evidence_lacking: List[str]
+    identity_influenced: List[str]
+    human_review_items: List[str]
+    epistemic_disclaimer: str
     markdown_report: str = ""

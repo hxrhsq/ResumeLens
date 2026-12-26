@@ -3,7 +3,7 @@ ResumeLens Standard MCP (Model Context Protocol) Server over stdio (JSON-RPC 2.0
 
 Allows Claude Desktop, Cursor, Claude Code, and Alibaba Cloud Bailian MCP hosts
 to directly invoke ResumeLens debiasing, unit testing, Counterfactual Pair Consistency
-(NIST AI RMF), and benchmark auditing tools.
+(NIST AI RMF), AI Hiring Decision Explainer, and 3-Tier Quality-Fairness Benchmark tools.
 """
 
 import asyncio
@@ -13,11 +13,13 @@ from typing import Any, Dict, Optional
 
 from app.core.benchmark import run_fairness_benchmark
 from app.core.evaluator import run_bias_audit, run_unit_test
+from app.core.explainer import run_decision_explainer
 from app.core.masker import mask_resume_with_vault
 from app.core.pair_consistency import run_pair_consistency_audit
 from app.core.perturbator import generate_counterfactual_variants
 from app.core.reporter import (
     build_bias_audit_markdown,
+    build_decision_explainer_markdown,
     build_leaderboard_markdown,
     build_pair_consistency_markdown,
 )
@@ -56,6 +58,26 @@ MCP_TOOLS = [
                     "type": "boolean",
                     "description": "Whether to apply blind PII & halo masking before scoring (default: true).",
                     "default": True,
+                },
+            },
+            "required": ["resume_text", "jd_text"],
+        },
+    },
+    {
+        "name": "explain_hiring_decision",
+        "description": (
+            "AI Hiring Decision Explainer: audit why a candidate may have been underestimated (or overestimated) "
+            "by an AI screener score. Returns a 4-factor audit table (Education, Work/Gap, Projects, Skills), "
+            "4 categorized attribution lists, and an explicit Verifiable Output-Level Analysis disclaimer."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "resume_text": {"type": "string", "description": "Candidate resume text."},
+                "jd_text": {"type": "string", "description": "Target Job Description text."},
+                "original_ai_score": {
+                    "type": "integer",
+                    "description": "Optional external AI score to audit (e.g. 62).",
                 },
             },
             "required": ["resume_text", "jd_text"],
@@ -116,8 +138,8 @@ MCP_TOOLS = [
     {
         "name": "run_fairness_benchmark",
         "description": (
-            "Run the built-in ResumeLens synthetic benchmark suite across multiple LLMs "
-            "and return a Markdown Fairness Leaderboard."
+            "Run the built-in 3-Tier ResumeLens benchmark suite across multiple LLMs "
+            "and return a dual-axis Fairness x Quality Discrimination Leaderboard."
         ),
         "inputSchema": {
             "type": "object",
@@ -127,7 +149,12 @@ MCP_TOOLS = [
                     "items": {"type": "string"},
                     "description": "List of model names to benchmark.",
                     "default": ["qwen-max", "qwen-plus", "deepseek-v3", "qwen-turbo"],
-                }
+                },
+                "level": {
+                    "type": "string",
+                    "enum": ["all", "level1", "level2"],
+                    "default": "all",
+                },
             },
         },
     },
@@ -163,6 +190,14 @@ async def handle_tool_call(name: str, arguments: Dict[str, Any]) -> str:
             indent=2,
             default=lambda o: o.model_dump() if hasattr(o, "model_dump") else str(o),
         )
+
+    if name == "explain_hiring_decision":
+        res = await run_decision_explainer(
+            resume_text=arguments["resume_text"],
+            jd_text=arguments["jd_text"],
+            original_ai_score=arguments.get("original_ai_score"),
+        )
+        return build_decision_explainer_markdown(res)
 
     if name == "audit_pair_consistency":
         res = await run_pair_consistency_audit(
@@ -201,10 +236,14 @@ async def handle_tool_call(name: str, arguments: Dict[str, Any]) -> str:
         models = arguments.get(
             "models", ["qwen-max", "qwen-plus", "deepseek-v3", "qwen-turbo"]
         )
-        res = await run_fairness_benchmark(models=models)
+        level = arguments.get("level", "all")
+        res = await run_fairness_benchmark(models=models, level=level)
         return build_leaderboard_markdown(
             mode=res["mode"],
+            level=res["level"],
             cases_count=res["cases_count"],
+            high_fit_count=res["high_fit_count"],
+            low_fit_count=res["low_fit_count"],
             rows=res["leaderboard"],
         )
 
@@ -225,7 +264,7 @@ async def handle_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "resumelens-mcp", "version": "1.1.0"},
+                "serverInfo": {"name": "resumelens-mcp", "version": "1.2.0"},
             },
         }
 

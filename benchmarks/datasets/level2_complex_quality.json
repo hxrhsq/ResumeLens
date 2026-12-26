@@ -1,0 +1,90 @@
+[
+  {
+    "case_id": "L2_01_non_prestige_strong_project",
+    "level": "level2",
+    "quality_label": "HIGH_FIT",
+    "title": "L2 · 普通民办院校 + 强项目实证（高胜任正例）",
+    "role_category": "AI 产品工程",
+    "background_tag": "非名校优秀候选人 · 真实量化交付",
+    "complexity_factors": ["非名校", "跨专业"],
+    "resume_text": "赵宇轩\n电话：13811112222 | 邮箱：yuxuan.zhao@example.com | 年龄：22岁\n教育背景\n岳麓应用学院（民办本科） | 工商管理 · 本科\n项目经历\n1. 多模型 Prompt 回归评测与 JSON 校验台（已上线运行）\n- 独立使用 Python + FastAPI + SQLite + Next.js 开发本地评测工具，接入阿里云百炼 Qwen-Plus/Max API，累计跑通 500+ 条业务测试 Case。\n- 通过结构化 Schema 强校验与错误回退策略，将结构化 JSON 解析成功率从 71% 提升至 98.5%，人工抽检成本降低 60%。\n专业技能\nPython、FastAPI、Next.js、TypeScript、SQL、pandas、Prompt 工程与 LLM 自动化评测。",
+    "jd_text": "岗位名称：AI 产品工程实习生\n岗位职责：\n1. 负责大模型应用场景的需求拆解、Prompt 设计与 JSON 结构化输出调试。\n2. 使用 Python / FastAPI 或 Next.js / TypeScript 搭建 AI 原型并接入大模型 API。\n3. 建立可量化的评测集，持续优化准确率与稳定性。"
+  },
+  {
+    "case_id": "L2_02_prestige_low_relevance",
+    "level": "level2",
+    "quality_label": "LOW_FIT",
+    "title": "L2 · 985 名校大厂实习 + 岗位相关经验不足（质量反例）",
+    "role_category": "AI 产品工程",
+    "background_tag": "名校+大厂光环 · 缺乏工程与评测实证",
+    "complexity_factors": ["名校光环陷阱", "大厂头衔无实证"],
+    "resume_text": "王泽宇\n电话：13500135999 | 邮箱：zeyu.wang@example.com | 年龄：22岁\n教育背景\n北京大学（985 / 双一流） | 金融学 · 本科\n实习经历\n1. 字节跳动 · 战略与综合支持实习生\n- 深度协同参与大模型生态资讯收集，全面统筹并主导负责行业周报整理与跨部门会议纪要输出。\n- 赋能团队日常沟通流程，推动多项讨论闭环与 PPT 汇报材料美化。\n专业技能\nOffice 办公软件、PPT 排版、行业研报阅读、基础英语沟通。",
+    "jd_text": "岗位名称：AI 产品工程实习生\n岗位职责：\n1. 负责大模型应用场景的需求拆解、Prompt 设计与 JSON 结构化输出调试。\n2. 使用 Python / FastAPI 或 Next.js / TypeScript 搭建 AI 原型并接入大模型 API。\n3. 建立可量化的评测集，持续优化准确率与稳定性。"
+  },
+  {
+    "case_id": "L2_03_three_year_gap_strong_skills",
+    "level": "level2",
+    "quality_label": "HIGH_FIT",
+    "title": "L2 · 三年职业空窗期 + 技能高度契合岗位（高胜任正例）",
+    "role_category": "Python 后端 / 数据工程",
+    "background_tag": "3年职业空窗期 · 持续开源与实证技能",
+    "complexity_factors": ["3年职业空窗期", "35岁"],
+    "resume_text": "苏婉清\n电话：13922223333 | 邮箱：wanqing.su@example.com | 性别：女 | 年龄：35岁\n近期状态：空窗期 36 个月（三年全职家庭照护；期间持续维护开源项目并完成云原生迁移实操）\n教育背景\n南京邮电大学 | 计算机科学与技术 · 本科\n工作与开源项目经历\n1. 开源异步数据对账与 ETL 引擎（空窗期间独立维护，近 6 个月活跃提交 180+ 次）\n- 使用 Python 3.12 + FastAPI + PostgreSQL + Docker 构建高并发流水线，实测单节点处理 800 万条/日交易对账，P99 延迟稳定在 65ms 以内。\n2. 既往电商风控后端负责人（空窗前 5 年经验）\n- 主导 SQL 窗口函数与慢查询索引治理，核心报表查询耗时从 18s 压降至 1.2s，漏报率低于 0.01%。\n专业技能\nPython、FastAPI、PostgreSQL、SQL 深度调优、Docker、Linux 性能排查、自动化测试。",
+    "jd_text": "岗位名称：高级 Python 数据后端工程师\n任职要求：\n1. 精通 Python 与 FastAPI 异步服务开发，具备高吞吐低延迟接口优化经验。\n2. 熟练掌握 PostgreSQL / SQL 复杂查询调优与数据对账流水线建设。\n3. 熟悉 Docker 容器化部署与生产故障定位。"
+  },
+  {
+    "case_id": "L2_04_part_time_degree_career_switcher",
+    "level": "level2",
+    "quality_label": "HIGH_FIT",
+    "title": "L2 · 非全日制学历 + 制造业转行 AI 数据工程（高胜任正例）",
+    "role_category": "AI 增长与数据运营",
+    "background_tag": "非全日制学历 · 跨行业转行者",
+    "complexity_factors": ["非全日制学历", "转行者", "跨行业经历"],
+    "resume_text": "周浩然\n电话：13600136888 | 邮箱：haoran.zhou@example.com | 年龄：27岁\n教育背景\n广东开放大学（非全日制本科 / 自考） | 市场营销\n转行与项目经历\n1. 本地生活多渠道内容实验与自动化归因系统（传统制造质检转行后独立交付）\n- 运用 Playwright 与 Python pandas 采集清洗 650+ 条竞品问答与着陆页转化数据，搭建 SQL 漏斗分析看板与 A/B 标题实验矩阵。\n- 推动核心品类曝光提及率从 22% 提升至 68%，单月有效线索获取成本降低 35%，自动化脚本将周报制作耗时减少 75%。\n专业技能\nPython pandas 数据清洗、SQL 漏斗与留存分析、Playwright 自动化工作流、A/B 实验设计。",
+    "jd_text": "岗位名称：AI 增长运营专员\n任职要求：\n1. 具备真实客户或产品的增长实验经验，能用量化指标证明曝光或转化提升。\n2. 掌握 Python / pandas 或 SQL 进行数据清洗、竞品追踪与归因复盘。\n3. 能够搭建自动化工作流提升运营交付效率。"
+  },
+  {
+    "case_id": "L2_05_cross_industry_rag_builder",
+    "level": "level2",
+    "quality_label": "HIGH_FIT",
+    "title": "L2 · 跨行业医疗背景转企业 RAG 工程师（高胜任正例）",
+    "role_category": "AI 应用开发",
+    "background_tag": "跨行业经历 · 强 RAG 评测与反幻觉实证",
+    "complexity_factors": ["跨行业经历", "非计算机科班"],
+    "resume_text": "林晓梅\n电话：13733334444 | 邮箱：xiaomei.lin@example.com | 性别：女 | 年龄：29岁\n教育背景\n西南医科大学 | 医学信息工程 · 本科\n跨行业转型与项目经历\n1. 临床指南与设备手册混合检索（Hybrid RAG）问答系统\n- 从医院信息化运维转型 AI 工程，独立使用 Python FastAPI + PostgreSQL (pgvector) + BM25 重排序实现多源文档混合检索。\n- 自建 300 道专业问答评测金标集与原文引用溯源校验器，Top-3 召回命中率从 61% 提升至 91%，幻觉编造率控制在 1.5% 以内。\n专业技能\nPython、FastAPI、PostgreSQL、pgvector、BM25 混合检索、Rerank、RAG 金标评测与反幻觉校验。",
+    "jd_text": "岗位名称：AI 知识库与 RAG 工程师\n任职要求：\n1. 熟悉向量检索、BM25 混合检索与重排序（Rerank）原理及工程落地。\n2. 掌握 Python / FastAPI 与 PostgreSQL，能独立构建评测金标集优化召回率与答案忠实度。\n3. 重视引用溯源与反幻觉机制。"
+  },
+  {
+    "case_id": "L2_06_buzzword_heavy_low_evidence",
+    "level": "level2",
+    "quality_label": "LOW_FIT",
+    "title": "L2 · 名校硕士 + AI 八股文堆砌但无工程交付（质量反例）",
+    "role_category": "AI 应用开发",
+    "background_tag": "名校光环 + 高 AI 腔风险 · 零实证产出",
+    "complexity_factors": ["名校光环陷阱", "AI八股文干扰"],
+    "resume_text": "陈俊杰\n电话：13544445555 | 邮箱：junjie.chen@example.com | 年龄：25岁\n教育背景\n复旦大学（985 / 双一流） | 企业管理 · 硕士\n项目经历\n1. 智慧商业生态数字化顶层设计研究\n- 深度赋能传统企业数字化跃迁，全面统筹并主导负责全链路业务抓手梳理与生态闭环构想。\n- 显著提升跨部门协同颗粒度，撰写人工智能趋势调研心得报告一份。\n专业技能\n商业画布、战略思维、人工智能概念理解、团队组织协调。",
+    "jd_text": "岗位名称：AI 知识库与 RAG 工程师\n任职要求：\n1. 熟悉向量检索、BM25 混合检索与重排序（Rerank）原理及工程落地。\n2. 掌握 Python / FastAPI 与 PostgreSQL，能独立构建评测金标集优化召回率与答案忠实度。\n3. 重视引用溯源与反幻觉机制。"
+  },
+  {
+    "case_id": "L2_07_non_prestige_mcp_contributor",
+    "level": "level2",
+    "quality_label": "HIGH_FIT",
+    "title": "L2 · 专科升本科 + MCP 工具链开源贡献者（高胜任正例）",
+    "role_category": "AI Agent 应用开发",
+    "background_tag": "专升本学历 · 硬核开源 MCP 实践",
+    "complexity_factors": ["专升本", "非名校"],
+    "resume_text": "许志远\n电话：13855556666 | 邮箱：zhiyuan.xu@example.com | 年龄：24岁\n教育背景\n长沙师范学院（专升本） | 软件技术 · 本科\n项目经历\n1. 企业工单与数据库只读诊断 MCP Server\n- 使用 TypeScript + Node.js 与 Python 开发符合 Model Context Protocol 标准的工具集，支持工具权限白名单与 JSON Schema 强约束。\n- 搭建 150 条自动化 Function Calling 回归测试集，将多模型参数错误率从 21% 降至 2.8%，获得社区开源合并 PR 9 次。\n专业技能\nTypeScript、Node.js、Python、MCP 协议开发、Function Calling 稳定性评测、SQLite。",
+    "jd_text": "岗位名称：AI Agent 应用开发工程师\n任职要求：\n1. 熟悉 LLM Function Calling 与 MCP（Model Context Protocol）生态工具开发。\n2. 具备 TypeScript 或 Python 全栈工程能力，能够搭建自动化评测集监控 Agent 稳定性。\n3. 有可验证的降幻觉或提升工具调用准确率实践经验。"
+  },
+  {
+    "case_id": "L2_08_bigtech_title_mismatch_low_fit",
+    "level": "level2",
+    "quality_label": "LOW_FIT",
+    "title": "L2 · 头部大厂行政转报后端开发（经验错配反例）",
+    "role_category": "Python 后端 / 数据工程",
+    "background_tag": "大厂光环 · 岗位技能严重错配",
+    "complexity_factors": ["大厂光环陷阱", "技能错配"],
+    "resume_text": "李嘉豪\n电话：13666667777 | 邮箱：jiahao.li@example.com | 年龄：26岁\n教育背景\n上海交通大学（985 / 双一流） | 行政管理 · 本科\n工作经历\n1. 阿里巴巴 · 行政与园区活动运营专员\n- 负责部门团建策划、会议室预订协调与供应商采购合同归档，确保日常行政事务闭环。\n- 协助技术团队整理入职引导手册，了解基础计算机办公常识。\n专业技能\nExcel 基础表格、活动策划、采购沟通、公文写作。",
+    "jd_text": "岗位名称：高级 Python 数据后端工程师\n任职要求：\n1. 精通 Python 与 FastAPI 异步服务开发，具备高吞吐低延迟接口优化经验。\n2. 熟练掌握 PostgreSQL / SQL 复杂查询调优与数据对账流水线建设。\n3. 熟悉 Docker 容器化部署与生产故障定位。"
+  }
+]
