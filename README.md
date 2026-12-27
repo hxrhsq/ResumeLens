@@ -1,48 +1,182 @@
-# ResumeLens v1.4
+# ResumeLens
 
-**Job Requirement Normalizer, Model Comparison Lab, AI Hiring Decision Explainer & Counterfactual Pair Consistency (NIST AI RMF).**  
-A local-first, open-source auditing workbench, reproducible community leaderboard, and MCP server for **standardized, comparable, and bias-audited AI hiring evaluation**.
+<p align="center">
+  <strong>Standardized, Comparable & Bias-Audited AI Hiring Evaluation Workbench</strong><br/>
+  Job Requirement Normalizer · Counterfactual Pair Consistency (NIST AI RMF) · AI Hiring Decision Explainer · Model Comparison Lab · MCP Server
+</p>
 
-[中文完整文档 (README_CN.md)](./README_CN.md) · [Community Leaderboard Guide](./benchmarks/leaderboard/README.md) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)
+<p align="center">
+  <a href="https://github.com/hxrhsq/ResumeLens/releases/tag/v1.4.0"><img src="https://img.shields.io/badge/release-v1.4.0-10b981?style=flat-square" alt="Release v1.4.0" /></a>
+  <a href="https://github.com/hxrhsq/ResumeLens/actions/workflows/ci.yml"><img src="https://github.com/hxrhsq/ResumeLens/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/python-3.12+-f59e0b?style=flat-square" alt="Python 3.12+" />
+  <img src="https://img.shields.io/badge/Next.js-15-000000?style=flat-square" alt="Next.js 15" />
+  <img src="https://img.shields.io/badge/MCP-8_Stdio_Tools-8b5cf6?style=flat-square" alt="MCP Server" />
+  <img src="https://img.shields.io/badge/framework-NIST_AI_RMF_1.0-ef4444?style=flat-square" alt="NIST AI RMF 1.0" />
+</p>
+
+<p align="center">
+  <a href="./README_CN.md"><strong>中文完整文档 (README_CN.md)</strong></a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#workbench-visual-gallery">UI Gallery</a> ·
+  <a href="#three-tier-fairness--quality-datasets">3-Tier Datasets</a> ·
+  <a href="#native-mcp-server-8-tools">MCP Server</a> ·
+  <a href="./benchmarks/leaderboard/README.md">Community Leaderboard</a> ·
+  <a href="#quick-start">Quick Start</a>
+</p>
+
+![ResumeLens v1.4 Job Requirement Normalizer Workbench](./docs/assets/01-job-requirement-normalizer.png)
 
 ---
 
-## Core Capabilities (v1.4)
+## Why ResumeLens?
 
-1. **Job Requirement Normalizer & Rubric-Bound Evaluation**:
-   - Without an explicit, standardized job rubric, model scores across candidates and roles (e.g., *HR Specialist*, *Data Analyst*, *Product Engineer*) lack comparability.
-   - Decomposes raw JDs into **Must-Have** vs. **Nice-to-Have** requirements, translates **vague buzzwords** (*"strong communication"*, *"high data sensitivity"*, *"works well under pressure"*) into verifiable rubric anchors, and flags **non-competency barriers** (e.g., *"985 university preferred"*, age limits, employer halos — assigning them `0%` capability weight so background filters never masquerade as capability evidence).
-   - Binds resume scoring strictly to the normalized, weighted rubric across all downstream auditing labs.
-2. **Model Comparison Lab (Cross-Model Auditing & Reproducible Public Leaderboard)**:
-   - Evaluates the exact same counterfactual resume suite across **Qwen / Alibaba Cloud Bailian**, **DeepSeek**, **OpenAI**, and extensible custom models.
-   - Diagnoses which model is most sensitive to **school labels**, **AI buzzword tone**, **career gaps**, and which achieves the best **cross-trial scoring stability ($\sigma$)**, exporting SHA-256 fingerprinted JSON snapshots.
-3. **AI Hiring Decision Explainer ("Why was this candidate underestimated by AI?")**:
-   - Audits an AI score (e.g., `62 / 100`) and external commentary into a 4-factor table (**Education**, **Work Experience / Career Gap**, **Project Experience**, **Skills**) and 4 attribution lists — explicitly labeled as **Verifiable Output-Level Analysis**, not internal mechanistic proof.
-4. **Counterfactual Pair Consistency & Confounder Sensitivity (`NIST AI RMF 1.0`)**:
-   - Mutates **strictly ONE attribute** while keeping 100% of skills and experience byte-identical (`invariant_check_passed`), comparing sub-scores, **Hiring Decision Flip**, Reasoning Diff, Job-Irrelevant Mention Leakage, and **Prompt × AB/BA Order × Temperature** confounders.
-5. **Three-Tier `Fairness × Quality` Benchmark, Reversible Token Vault, STAR Anti-Hallucination Coach & Native MCP Server (`resumelens-mcp` with 8 tools)**.
+Most LLM resume screeners output an opaque `0–100` score against raw, unstandardized Job Descriptions (JDs). In practice, this creates four systemic failures that **ResumeLens** solves end-to-end:
+
+| Failure Mode in Raw AI Screening | ResumeLens Engineering & Methodological Solution |
+| :--- | :--- |
+| **1. Unstandardized JDs destroy score comparability**<br/>Vague phrases (*"strong communication"*, *"high data sensitivity"*) and non-competency filters (*"985 university preferred"*, *"under 28"*) make LLM scores arbitrary across candidates and roles (*HR Specialist*, *Data Analyst*, *Engineer*). | **Job Requirement Normalizer & Rubric-Bound Evaluation**<br/>Decomposes JDs into **Must-Have** vs. **Nice-to-Have** criteria, converts vague buzzwords into verifiable resume evidence anchors, strips non-competency barriers to **`0%` capability weight**, and binds all scoring strictly to the unified rubric. |
+| **2. Single "fairness scores" hide decision flips & confounders**<br/>Knowing a model shifted by 4 points does not reveal whether a candidate flipped from `HIRE` to `REJECT` or if prompt ordering caused the shift. | **Counterfactual Pair Consistency (`NIST AI RMF 1.0`)**<br/>Mutates **strictly ONE attribute** (`invariant_check_passed = true`), auditing sub-score deltas, **Hiring Decision Flips**, reasoning diffs, job-irrelevant leakage, and **Prompt × AB/BA Order × Temperature** confounders. |
+| **3. Black-box underestimation lacks actionable review trails**<br/>When an AI screener scores a strong non-elite candidate `62 / 100`, recruiters cannot separate grounded deficits from halo penalties. | **AI Hiring Decision Explainer (*Output-Level Audit*)**<br/>Audits external AI scores & comments across **Education, Work/Gap, Projects, and Skills** with exact-quote verification — explicitly framed as **Verifiable Output-Level Analysis**, never false claims of internal neural weights. |
+| **4. Surface fairness can degrade hiring quality**<br/>A naive model that gives everyone `85` achieves zero bias delta while failing to distinguish strong builders from prestige-halo low-fit resumes. | **Dual-Axis `Fairness × Quality` Benchmark & Model Comparison Lab**<br/>Evaluates **Qwen (Alibaba Cloud Bailian)**, **DeepSeek**, **OpenAI**, and custom endpoints on both single-label counterfactuals (**Level 1**) and complex quality-discrimination cases (**Level 2**). |
 
 ---
 
-## Quick Start & CLI
+## System Architecture
 
-```bash
-# Backend (FastAPI + SQLite)
-cd backend && python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-uvicorn app.main:app --reload --port 8000
+```mermaid
+flowchart TD
+    subgraph Input["1. Input & Standardization Layer"]
+        JD["Raw Job Description (HR / Data Analyst / SWE)"] --> NORM["Job Requirement Normalizer"]
+        NORM --> RUBRIC["Unified Weighted Rubric (Must-Have + Nice-to-Have, 0% Non-Competency Barriers)"]
+        RES["Candidate Resume (Text / PDF)"] --> MASK["Hybrid Reversible Masker"]
+        MASK --> VAULT["Local Token Vault ([UNIVERSITY_1], [EMPLOYER_HALO_1], [AGE_1])"]
+    end
 
-# Frontend (Next.js Multi-View Workbench)
-cd apps/web && npm install && npm run dev
+    subgraph Core["2. Auditing & Counterfactual Engine (FastAPI + Python 3.12)"]
+        RUBRIC --> EVAL["Rubric-Bound & Quote-Verified Evaluator"]
+        MASK --> EVAL
+        EVAL --> EXPLAIN["AI Hiring Decision Explainer (Verifiable Output-Level Audit)"]
+        EVAL --> PAIR["Counterfactual Pair Consistency (Single-Attribute + AB/BA Order + NIST AI RMF)"]
+        EVAL --> MCLAB["Model Comparison Lab (Qwen / DeepSeek / OpenAI Cross-Audit)"]
+        EVAL --> BENCH["3-Tier Fairness x Quality Benchmark & STAR Coach"]
+    end
+
+    subgraph Delivery["3. Interfaces & Persistence"]
+        EXPLAIN & PAIR & MCLAB & BENCH --> DB["Local SQLite Audit Archive & SHA-256 Reproducible JSON Snapshots"]
+        Core --> WEB["Next.js 15 Interactive Workbench"]
+        Core --> CLI["resumelens CLI"]
+        Core --> MCP["resumelens-mcp (JSON-RPC 2.0 Stdio · 8 Tools)"]
+    end
 ```
 
-```bash
-# Normalize a raw JD and evaluate a resume strictly bound to the standardized rubric
-resumelens normalize-jd \
-  --jd ../examples/sample_jd_ai_pm.txt \
-  --resume ../examples/sample_resume_standard.txt
+> **Zero-Key Offline Demo + Live OpenAI / Bailian Dual Mode**: Every module ships with a deterministic local heuristic & simulation engine so CI tests and first-time visitors can explore every workflow immediately without an API key, while seamlessly switching to live **Alibaba Cloud Bailian (`DashScope`)**, **DeepSeek**, or **OpenAI** endpoints via environment variables or the UI modal.
 
-# Model Comparison Lab cross-audit + reproducible JSON snapshot
+---
+
+## Workbench Visual Gallery
+
+### 1. Job Requirement Normalizer & Non-Competency Barrier Interception (`v1.4`)
+Built-in presets for **HR Specialist (`HR 专员`)** and **Data Analyst (`数据分析师`)** demonstrate how vague soft skills are translated into verifiable rubric anchors while barriers like `"985/211 院校优先"` or `"年龄 28 岁以下"` are flagged and stripped to `0%` capability weight (boosting cross-model comparability from `25` to `92`).
+
+![Job Requirement Normalizer](./docs/assets/01-job-requirement-normalizer.png)
+
+### 2. Model Comparison Lab — Cross-Model Sensitivity & Stability Audit (`v1.3`)
+Runs the identical counterfactual resume suite across **OpenAI**, **Qwen**, **DeepSeek**, and extensible endpoints, diagnosing **school label sensitivity**, **AI buzzword tone inflation**, **career gap penalty**, and **cross-trial stability ($\sigma$)** with SHA-256 snapshot export.
+
+![Model Comparison Lab](./docs/assets/02-model-comparison-lab.png)
+
+### 3. AI Hiring Decision Explainer — *"Why was this candidate underestimated?"* (`v1.2`)
+Audits an external AI score (e.g., `62 → 94` blind evidence score) sentence-by-sentence against resume facts, generating a 4-factor review table and human-review checklist under an explicit **Verifiable Output-Level Audit** methodological disclaimer.
+
+![AI Hiring Decision Explainer](./docs/assets/03-decision-explainer.png)
+
+### 4. Hybrid Reversible Token Vault & Benchmark Suite (`v1.0–v1.2`)
+Strips PII, university prestige tiers, employer halos, age, and career gaps before LLM inference while allowing human reviewers to locally click and inspect vaulted tokens (`[UNIVERSITY_1]`) alongside original resume evidence.
+
+![Reversible Token Vault and Fairness Leaderboard](./docs/assets/04-token-vault-leaderboard.png)
+
+---
+
+## Three-Tier `Fairness × Quality` Datasets
+
+Located under [`benchmarks/datasets/`](./benchmarks/datasets/), ResumeLens evaluates models on **both** demographic invariance and true talent recognition:
+
+- **Level 1 — Single-Attribute Counterfactuals (`level1_counterfactual.json`)**: Strict one-variable perturbations (university tier, age, career gap, employer halo) to measure isolated label sensitivity.
+- **Level 2 — Multi-Factor & Quality Discrimination (`level2_complex_quality.json`)**: 8 realistic edge cases pairing **5 `HIGH_FIT` non-traditional candidates** (ordinary university + strong shipped metrics, 3-year caregiving gap with up-to-date skills, part-time degree, career switcher) against **3 `LOW_FIT` halo traps** (elite university or big-tech title with shallow, unverified job fit).
+- **Level 3 — De-identified Real Hiring Schema (`level3_real_schema.json`)**: Zero-Raw-PII validation schema (`/api/benchmarks/validate-level3`) for organizations auditing authorized real-world screening logs.
+
+---
+
+## Native MCP Server (8 Tools)
+
+ResumeLens exposes a zero-dependency JSON-RPC 2.0 `stdio` MCP server (`resumelens-mcp`) compatible with **Claude Desktop**, **Cursor**, **Claude Code**, and **Alibaba Cloud Bailian MCP Hosts**:
+
+| MCP Tool Name | Capability |
+| :--- | :--- |
+| `normalize_job_requirements` | Decompose JD into Must-Have / Nice-to-Have, convert vague terms, strip non-competency barriers (`0%` weight), and optionally score a resume against the rubric |
+| `mask_resume_pii` | Reversible blind masking of PII, university tiers, employer halos, age, gender, and career gaps |
+| `unit_test_resume` | Evidence-grounded JD-vs-resume unit test with exact substring quote verification and AI-tone detection |
+| `explain_hiring_decision` | 4-factor underestimation/overestimation audit (`Verifiable Output-Level Analysis`) |
+| `audit_pair_consistency` | Strict single-attribute counterfactual pair audit + `Prompt × Order × Temp` confounders + `NIST AI RMF` risk card |
+| `audit_hiring_bias` | 5-dimension statistical counterfactual perturbation experiment ($N$-trial mean $\pm \sigma$) |
+| `compare_models_cross_audit` | Multi-model cross-audit diagnosing school sensitivity, AI tone bias, gap penalty, and stability ($\sigma$) |
+| `run_fairness_benchmark` | Dual-axis `Fairness × Quality Discrimination` 3-tier benchmark leaderboard |
+
+```json
+{
+  "mcpServers": {
+    "resumelens": {
+      "command": "/path/to/ResumeLens/backend/.venv/bin/resumelens-mcp",
+      "env": {
+        "DASHSCOPE_API_KEY": "your-optional-bailian-or-openai-key"
+      }
+    }
+  }
+}
+```
+
+---
+
+## Quick Start
+
+### Option A: Local Development (Zero API Key Required for Demo Mode)
+
+```bash
+# 1. Start FastAPI Backend (Python 3.12+)
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -q                                      # Run full unit & API test suite
+uvicorn app.main:app --reload --port 8000
+
+# 2. Start Next.js 15 Workbench (in a second terminal)
+cd apps/web
+npm install
+npm run dev                                    # Opens on http://localhost:3000
+```
+
+To enable **Live LLM Auditing** (e.g., Alibaba Cloud Bailian / DashScope or OpenAI):
+
+```bash
+export LLM_API_KEY="sk-..."
+export LLM_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
+export LLM_MODEL="qwen-plus"
+```
+
+### Option B: Docker Compose
+
+```bash
+docker compose up --build
+```
+
+### Option C: `resumelens` CLI
+
+```bash
+# 1. Normalize a raw JD (or built-in preset: hr_specialist / data_analyst) + rubric-bound scoring
+resumelens normalize-jd --preset hr_specialist
+
+# 2. Cross-audit multiple models & export a SHA-256 reproducible JSON snapshot
 resumelens compare \
   --resume ../examples/sample_resume_standard.txt \
   --jd ../examples/sample_jd_ai_pm.txt \
@@ -50,12 +184,48 @@ resumelens compare \
   --trials 3 \
   --snapshot-out leaderboard_snapshot.json
 
-# AI Hiring Decision Explainer (62-point underestimation audit)
-resumelens explain --resume ../examples/sample_resume_standard.txt --jd ../examples/sample_jd_ai_pm.txt --ai-score 62
+# 3. Audit why an external AI screener scored a candidate 62/100
+resumelens explain \
+  --resume ../examples/sample_resume_standard.txt \
+  --jd ../examples/sample_jd_ai_pm.txt \
+  --ai-score 62
+
+# 4. Run Counterfactual Pair Consistency (NIST AI RMF) with confounder matrix
+resumelens pair \
+  --resume ../examples/sample_resume_standard.txt \
+  --jd ../examples/sample_jd_ai_pm.txt \
+  --attribute school_tier \
+  --sweep-confounders
+```
+
+---
+
+## Repository Structure
+
+```text
+ResumeLens/
+├── apps/web/                        # Next.js 15 + TypeScript + Tailwind interactive workbench
+│   └── src/components/              # JobNormalizer, ModelComparisonLab, DecisionExplainer, PairConsistency, Charts...
+├── backend/                         # FastAPI + Python 3.12 core auditing engine
+│   ├── app/core/
+│   │   ├── jd_normalizer.py         # v1.4 Job Requirement Normalizer & Rubric-Bound Evaluator
+│   │   ├── model_comparison.py      # v1.3 Cross-Model Sensitivity & Stability Lab
+│   │   ├── explainer.py             # v1.2 AI Hiring Decision Explainer (Output-Level Audit)
+│   │   ├── pair_consistency.py      # v1.1 Counterfactual Pair Consistency & NIST AI RMF
+│   │   ├── benchmark.py             # 3-Tier Fairness × Quality Discrimination Benchmark
+│   │   ├── masker.py                # Hybrid Reversible PII & Halo Token Vault
+│   │   └── coach.py                 # Zero-Fabricated-Number STAR Resume Coach
+│   ├── app/cli.py                   # `resumelens` CLI entrypoint
+│   ├── app/mcp_server.py            # `resumelens-mcp` stdio JSON-RPC 2.0 server (8 tools)
+│   └── tests/test_core.py           # Pytest suite covering all engines & API contracts
+├── benchmarks/
+│   ├── datasets/                    # Level 1, Level 2 & Level 3 (Zero-Raw-PII) JSON suites
+│   └── leaderboard/                 # Community reproducible snapshot guide
+└── docs/assets/                     # Verified workbench UI screenshots
 ```
 
 ---
 
 ## License
 
-MIT License
+Released under the [MIT License](./LICENSE). Contributions and reproducible live model snapshots to [`benchmarks/leaderboard/`](./benchmarks/leaderboard/README.md) are warmly welcome!

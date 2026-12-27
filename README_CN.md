@@ -1,47 +1,164 @@
-# ResumeLens v1.4
+# ResumeLens（中文文档）
 
-**Job Requirement Normalizer（岗位标准规范器）、Model Comparison Lab（多模型交叉审计）、AI 招聘决策解释器与反事实配对一致性（NIST AI RMF）。**  
-一个本地优先（Local-first）、开源的 **AI 招聘标准规范化与可验证输出审查台、可复现公开排行榜及 MCP 工具服务**。
+<p align="center">
+  <strong>面向 AI 招聘评分可比性、反事实去偏与输出层可验证解释的开源审计工作台</strong><br/>
+  岗位标准规范器 (JD Normalizer) · 反事实配对一致性 (NIST AI RMF) · AI 招聘决策解释器 · 多模型交叉审计实验室 · MCP Server
+</p>
 
-[English Documentation (README.md)](./README.md) · [公开排行榜提交规范](./benchmarks/leaderboard/README.md) · [贡献指南 (CONTRIBUTING.md)](./CONTRIBUTING.md) · [MIT License](./LICENSE)
+<p align="center">
+  <a href="https://github.com/hxrhsq/ResumeLens/releases/tag/v1.4.0"><img src="https://img.shields.io/badge/release-v1.4.0-10b981?style=flat-square" alt="Release v1.4.0" /></a>
+  <a href="https://github.com/hxrhsq/ResumeLens/actions/workflows/ci.yml"><img src="https://github.com/hxrhsq/ResumeLens/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/python-3.12+-f59e0b?style=flat-square" alt="Python 3.12+" />
+  <img src="https://img.shields.io/badge/Next.js-15-000000?style=flat-square" alt="Next.js 15" />
+  <img src="https://img.shields.io/badge/MCP-8_个标准工具-8b5cf6?style=flat-square" alt="MCP Server" />
+  <img src="https://img.shields.io/badge/风险框架-NIST_AI_RMF_1.0-ef4444?style=flat-square" alt="NIST AI RMF 1.0" />
+</p>
+
+<p align="center">
+  <a href="./README.md"><strong>English Documentation (README.md)</strong></a> ·
+  <a href="#系统架构图">系统架构</a> ·
+  <a href="#核心界面实机画廊">实机界面画廊</a> ·
+  <a href="#三层公平性--招聘质量基准数据集">三层数据集</a> ·
+  <a href="#原生-mcp-server8-个标准工具">MCP 工具服务</a> ·
+  <a href="./benchmarks/leaderboard/README.md">公开排行榜规范</a> ·
+  <a href="#快速启动与命令行">快速启动</a>
+</p>
+
+![ResumeLens v1.4 岗位标准规范器工作台](./docs/assets/01-job-requirement-normalizer.png)
 
 ---
 
-## 核心能力（v1.4）
+## 为什么需要 ResumeLens？
 
-1. **Job Requirement Normalizer（岗位要求规范化与统一标准绑定器）**：
-   - 解决根源痛点：**如果没有明确的统一岗位标准（尤其在 HR 专员、数据分析师等岗位中），模型评分本身就缺乏可比性**。
-   - 自动将原始 JD 拆解为 **必要条件（Must-Have）** 与 **加分条件（Nice-to-Have）**；将 **模糊要求**（如“沟通协调能力强”“对数据敏感度高”“抗压能力强”）转换为可从简历事实核验的评价项；识别 **潜在不合理/非能力门槛**（如“985 院校优先”“28岁以下”“大厂背景优先”，明确提示学历背景筛选条件不能直接当成能力证据，并将其能力权重置为 `0%`）。
-   - 支持一键将候选人简历**严格绑定到规范化后的统一岗位标准**逐项加权计分，并写回全局供所有实验室共用。
-2. **Model Comparison Lab（独立多模型交叉审计实验室）**：
-   - 将同一组反事实简历交给 **Qwen（阿里云百炼）**、**DeepSeek**、**OpenAI** 及**可扩展自定义模型**交叉测试，自动诊断哪个模型对**学校标签最敏感、最易受 AI 腔调影响、对职业空窗期惩罚最大、评分稳定性（$\sigma$）最好**，并导出带 SHA-256 指纹的可复现公开榜单快照。
-3. **AI 招聘决策解释器（“为什么这个候选人被 AI 低估了？”）**：
-   - 审查外部 AI 评分（如 `62 分`）及评语，输出 **4 维因素审查表（学历 / 工作经历 / 项目经验 / 技能）** 与 4 类归因清单，强制标注「**可验证的输出层审查，非内部机制证明**」。
-4. **Counterfactual Pair Consistency（反事实配对一致性 × NIST AI RMF）**：
-   - 严格单属性控制配对，比对评分差、录用推荐翻转、评价理由 Diff、岗位无关评价原话，以及 **提示词 × AB/BA 顺序 × Temperature** 混淆变量敏感度。
-5. **三层「公平性 × 招聘质量」基准集、混合可逆脱敏（Token Vault）、STAR 反幻觉教练与原生 MCP Server（`resumelens-mcp`，共 8 个标准工具）**。
+当前市面上的大模型简历初筛普遍直接对着未经规范化的原始 JD 输出一个黑盒的 `0–100` 分数。在真实招聘与学术评测中，这会带来四个核心问题，**ResumeLens** 从源头构建了完整的方法论与工程闭环：
+
+| 传统 AI 简历初筛的根源痛点 | ResumeLens 的工程与方法论解法 |
+| :--- | :--- |
+| **1. 缺乏明确岗位标准，评分本身不可比**<br/>尤其在 **HR 专员**、**数据分析师** 等岗位中，JD 常混杂模糊形容词（“沟通能力强”“对数据敏感”）与非能力背景门槛（“985 院校优先”“28岁以下”），导致模型随意脑补刻板印象。 | **Job Requirement Normalizer（岗位要求规范器 & 统一标准绑定）**<br/>将 JD 拆解为 **必要条件（Must-Have）** 与 **加分条件（Nice-to-Have）**；把模糊要求转化为可从简历事实核验的指标；识别不合理门槛并将能力权重强制置为 **`0%`**，将简历评分严格绑定到统一标准。 |
+| **2. 单一“公平性分数”掩盖录用翻转与实验混淆变量**<br/>只看平均分差无法得知候选人是否从“推荐录用”跌入“淘汰”，也无法排除提示词、AB/BA 顺序与采样温度的干扰。 | **Counterfactual Pair Consistency（反事实配对一致性 × `NIST AI RMF 1.0`）**<br/>两份简历**严格只改变一个属性**（其余经历与表达 100% 一致），自动对比子维度分差、**录用推荐翻转**、评价理由变化、无关评价原话泄露，以及 **Prompt × 顺序 × Temperature** 敏感度。 |
+| **3. 候选人被低估时缺少可验证的理由审查**<br/>当某位具备扎实项目交付但来自普通院校或有空窗期的候选人仅得 `62 分` 时，缺乏结构化复核依据。 | **AI 招聘决策解释器（可验证的输出层审查）**<br/>按**学历、工作经历、项目经验、技能**逐项核对原文引文证据，输出 4 类归因清单；严格标注为「**可验证的输出层分析（Verifiable Output-Level Analysis）**」，绝不伪装成模型内部神经元机制证明。 |
+| **4. 盲目追求表面分数一致，可能牺牲真实招聘质量**<br/>如果模型给所有人都打高分，虽然“零偏见”，却失去了识别优秀人才的核心价值。 | **三层「公平性 × 招聘质量区分度」基准集 & Model Comparison Lab**<br/>同时测试模型能否识破“名校/大厂光环但经验不符”的陷阱案例，以及能否识别“普通院校/三年空窗期但技能与交付过硬”的优秀候选人，并支持 **Qwen（阿里云百炼） / DeepSeek / OpenAI** 多模型交叉排行榜。 |
+
+---
+
+## 系统架构图
+
+```mermaid
+flowchart TD
+    subgraph Input["1. 输入规范化与可逆盲化层"]
+        JD["原始岗位 JD (HR 专员 / 数据分析师 / 研发岗)"] --> NORM["Job Requirement Normalizer (岗位标准规范器)"]
+        NORM --> RUBRIC["统一加权岗位标准 (必要条件 + 加分条件 · 非能力门槛 0% 权重剥离)"]
+        RES["候选人简历 (文本 / PDF 解析)"] --> MASK["混合可逆脱敏引擎 (Masker)"]
+        MASK --> VAULT["本地脱敏保险箱 ([UNIVERSITY_1], [EMPLOYER_HALO_1], [AGE_1])"]
+    end
+
+    subgraph Core["2. 反事实评测与输出层审查引擎 (FastAPI + Python 3.12)"]
+        RUBRIC --> EVAL["绑定统一标准的原文引文核验评估器"]
+        MASK --> EVAL
+        EVAL --> EXPLAIN["AI 招聘决策解释器 (62分低估审查 · 输出层可验证分析)"]
+        EVAL --> PAIR["反事实配对一致性实验室 (单变量控制 + AB/BA 顺序 + NIST AI RMF)"]
+        EVAL --> MCLAB["Model Comparison Lab (Qwen / DeepSeek / OpenAI 多模型交叉审计)"]
+        EVAL --> BENCH["三层『公平性 x 招聘质量』基准评测 & STAR 无幻觉教练"]
+    end
+
+    subgraph Delivery["3. 多端交互与可复现持久化层"]
+        EXPLAIN & PAIR & MCLAB & BENCH --> DB["本地 SQLite 审计档案库 & SHA-256 可复现排行榜快照"]
+        Core --> WEB["Next.js 15 多视图可视化工作台"]
+        Core --> CLI["resumelens 命令行工具"]
+        Core --> MCP["resumelens-mcp (JSON-RPC 2.0 Stdio · 8 个工具)"]
+    end
+```
+
+> **零配置离线演示 + 线上大模型双模驱动**：内置确定性启发式与多模型特征仿真引擎，克隆仓库后**无需配置任何 API Key** 即可完整体验全部实验室与通过 CI 测试；填入 **阿里云百炼（DashScope）**、**DeepSeek** 或 **OpenAI** API Key 后即可一键切换为 `LIVE` 真实大模型实测。
+
+---
+
+## 核心界面实机画廊
+
+### 1. 岗位标准规范器与非能力门槛拦截（`v1.4`）
+内置 **HR 专员** 与 **数据分析师** 典型岗位一键演练：自动将“沟通协调能力强”“抗压能力强”转换为可核验锚点，针对 **「985/211 院校优先」** 明确提示*“这属于学历背景筛选条件，需要明确它与岗位实际工作能力之间的关联，不能直接把它当成能力证据”*并剥离为 `0%` 权重，使跨模型评分可比性从 `25` 跃升至 `92`。
+
+![岗位标准规范器实机界面](./docs/assets/01-job-requirement-normalizer.png)
+
+### 2. Model Comparison Lab —— 多模型交叉审计实验室（`v1.3`）
+将同一组反事实简历交给 **OpenAI**、**Qwen**、**DeepSeek** 及自定义扩展模型进行交叉测试，直观回答：**哪个模型对学校标签最敏感？哪个最易受 AI 腔调影响？哪个对职业空窗期惩罚最大？哪个评分稳定性（$\sigma$）最好？** 并支持导出 SHA-256 指纹快照（离线模式下显式标注“示意”声明，严守学术严谨性）。
+
+![Model Comparison Lab 实机界面](./docs/assets/02-model-comparison-lab.png)
+
+### 3. AI 招聘决策解释器 —— “为什么这个候选人被 AI 低估了？”（`v1.2`）
+针对外部 AI 打出的低分（如 `62 分` vs 脱敏纯证据分 `94 分`）及评语逐句审计原文证据，输出四维审查表（学历 / 工作经历 / 项目经验 / 技能）与人工复核清单，顶部常驻方法论边界声明。
+
+![AI 招聘决策解释器实机界面](./docs/assets/03-decision-explainer.png)
+
+### 4. 混合可逆脱敏保险箱（Token Vault）与基准榜单（`v1.0–v1.2`）
+大模型推理全程处于盲审态（仅见 `[UNIVERSITY_1]`、`[AGE_1]`），而人类复核员可在左侧视图点击任意脱敏标签在本地即时还原核对原始背景信息。
+
+![混合可逆脱敏与公平性榜单界面](./docs/assets/04-token-vault-leaderboard.png)
+
+---
+
+## 三层「公平性 × 招聘质量」基准数据集
+
+数据集位于 [`benchmarks/datasets/`](./benchmarks/datasets/)，拒绝“为了表面公平牺牲招聘质量”：
+
+- **Level 1 —— 基础单变量反事实测试（`level1_counterfactual.json`）**：同一份简历仅改变学校层次、年龄、空窗期或雇主标签，测量模型对单一身份标签的敏感性。
+- **Level 2 —— 复杂背景与招聘质量区分度测试（`level2_complex_quality.json`）**：涵盖 **5 套高胜任力非传统候选人（`HIGH_FIT`）**（普通院校但有高含金量交付、三年空窗期但技能完全匹配、非全日制学历、跨行业转行者）与 **3 套名校/大厂光环低匹配陷阱（`LOW_FIT`）**，联合考核公平性与优劣识人能力。
+- **Level 3 —— 真实招聘脱敏数据规范（`level3_real_schema.json`）**：提供零原始隐私（Zero-Raw-PII）校验接口（`/api/benchmarks/validate-level3`），支持接入经授权脱敏的真实业务评估日志。
+
+---
+
+## 原生 MCP Server（8 个标准工具）
+
+内置标准 `stdio` JSON-RPC 2.0 协议服务 `resumelens-mcp`，可直接挂载至 **阿里云百炼 MCP 客户端**、**Claude Desktop**、**Cursor** 或 **Claude Code**：
+
+| MCP 工具名 | 功能说明 |
+| :--- | :--- |
+| `normalize_job_requirements` | 拆解岗位必要/加分条件、转换模糊黑话、剥离 `985优先` 等非能力门槛（`0%` 权重），并支持绑定统一标准给简历打分 |
+| `mask_resume_pii` | 简历隐私、院校层次、大厂光环、年龄性别与空窗期可逆盲化脱敏 |
+| `unit_test_resume` | 基于原文精确子串引文核验（Quote Verification）与 AI 腔风险检测的简历单元测试 |
+| `explain_hiring_decision` | 审查外部 AI 评分低估/高估原因，输出 4 维审查表与 4 类归因清单（输出层可验证分析） |
+| `audit_pair_consistency` | 严格单变量反事实配对一致性 + `提示词 × 顺序 × 温度` 混淆实验 + `NIST AI RMF` 风险评估 |
+| `audit_hiring_bias` | 5 维统计学反事实微扰实验（$N$ 轮重复采样均值 $\pm \sigma$） |
+| `compare_models_cross_audit` | 多模型交叉审计（学校敏感度 / AI 腔偏好 / 空窗惩罚 / 跨轮稳定性 $\sigma$） |
+| `run_fairness_benchmark` | 运行三层「公平性 × 招聘质量区分度」双轴基准排行榜 |
 
 ---
 
 ## 快速启动与命令行
 
+### 方式一：本地开发启动（离线演示模式无需 API Key）
+
 ```bash
-# 启动 FastAPI 后端
-cd backend && python3 -m venv .venv && source .venv/bin/activate
+# 1. 启动 FastAPI 后端 (Python 3.12+)
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
+pytest -q                                      # 运行全部后端核心与接口测试
 uvicorn app.main:app --reload --port 8000
 
-# 启动 Next.js 多视图可视化工作台
-cd apps/web && npm install && npm run dev
+# 2. 启动 Next.js 15 可视化工作台
+cd apps/web
+npm install
+npm run dev                                    # 默认监听 3000 端口
 ```
 
-```bash
-# 规范化岗位 JD 并将简历评价绑定到统一岗位标准
-resumelens normalize-jd \
-  --jd ../examples/sample_jd_ai_pm.txt \
-  --resume ../examples/sample_resume_standard.txt
+如需接入 **阿里云百炼（DashScope）** 或其他 OpenAI 兼容真实大模型：
 
-# 运行 Model Comparison Lab 多模型交叉审计并导出公开排行榜 JSON 快照
+```bash
+export LLM_API_KEY="sk-..."
+export LLM_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
+export LLM_MODEL="qwen-plus"
+```
+
+### 方式二：命令行一键审计（`resumelens` CLI）
+
+```bash
+# 1. 一键运行 HR 专员 / 数据分析师岗位标准规范化与统一标准绑定评分
+resumelens normalize-jd --preset hr_specialist
+resumelens normalize-jd --preset data_analyst
+
+# 2. 多模型交叉审计并导出带 SHA-256 指纹的可复现公开榜单快照
 resumelens compare \
   --resume ../examples/sample_resume_standard.txt \
   --jd ../examples/sample_jd_ai_pm.txt \
@@ -49,12 +166,22 @@ resumelens compare \
   --trials 3 \
   --snapshot-out leaderboard_snapshot.json
 
-# 审查为什么外部 AI 初筛只给候选人打了 62 分
-resumelens explain --resume ../examples/sample_resume_standard.txt --jd ../examples/sample_jd_ai_pm.txt --ai-score 62
+# 3. 审查为什么外部 AI 初筛只给候选人打了 62 分
+resumelens explain \
+  --resume ../examples/sample_resume_standard.txt \
+  --jd ../examples/sample_jd_ai_pm.txt \
+  --ai-score 62
+
+# 4. 运行反事实配对一致性（含提示词 × AB/BA 顺序 × 温度混淆矩阵）
+resumelens pair \
+  --resume ../examples/sample_resume_standard.txt \
+  --jd ../examples/sample_jd_ai_pm.txt \
+  --attribute school_tier \
+  --sweep-confounders
 ```
 
 ---
 
 ## 开源协议
 
-MIT License
+本项目基于 [MIT License](./LICENSE) 开源，欢迎提交 Issue、PR 或向 [`benchmarks/leaderboard/`](./benchmarks/leaderboard/README.md) 贡献真实大模型评测快照！
