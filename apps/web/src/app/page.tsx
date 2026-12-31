@@ -1,5 +1,7 @@
 "use client";
 
+import { TokenBanner } from "@/components/TokenBanner";
+import { apiFetch } from "@/lib/api";
 import React, { useEffect, useState } from "react";
 import {
   ShieldCheck,
@@ -196,7 +198,7 @@ export default function HomePage() {
 
   const fetchHistory = async () => {
     try {
-      const res = await fetch("/api/history");
+      const res = await apiFetch("/api/history");
       if (res.ok) {
         const data = await res.json();
         setHistoryRuns(data.runs || []);
@@ -208,7 +210,7 @@ export default function HomePage() {
 
   const fetchBenchmarks = async () => {
     try {
-      const res = await fetch("/api/benchmarks?level=all");
+      const res = await apiFetch("/api/benchmarks?level=all");
       if (res.ok) {
         const data = await res.json();
         setBenchmarkCases(data.full_cases || []);
@@ -223,7 +225,7 @@ export default function HomePage() {
     setError(null);
     setIsRubricBound(false);
     try {
-      const res = await fetch("/api/examples");
+      const res = await apiFetch("/api/examples");
       if (!res.ok) throw new Error("无法加载示例数据，请确认后端已启动。");
       const data = await res.json();
       setResumeText(data.resume_text || "");
@@ -242,7 +244,7 @@ export default function HomePage() {
   const syncMaskVault = async (textToMask: string) => {
     if (!textToMask.trim()) return;
     try {
-      const res = await fetch("/api/mask", {
+      const res = await apiFetch("/api/mask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resume_text: textToMask, jd_text: jdText }),
@@ -259,7 +261,7 @@ export default function HomePage() {
 
   const handleLoadHistoryRun = async (runId: string) => {
     try {
-      const res = await fetch(`/api/history/${runId}`);
+      const res = await apiFetch(`/api/history/${runId}`);
       if (!res.ok) return;
       const data = await res.json();
       if (data.run_type === "jd_normalizer") {
@@ -303,7 +305,7 @@ export default function HomePage() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/parse-pdf", { method: "POST", body: form });
+      const res = await apiFetch("/api/parse-pdf", { method: "POST", body: form });
       if (!res.ok) {
         const detail = await res.json();
         throw new Error(detail.detail || "PDF 解析失败");
@@ -327,7 +329,7 @@ export default function HomePage() {
     setLoading(true);
     setActiveTab("unit-test");
     try {
-      const res = await fetch("/api/unit-test", {
+      const res = await apiFetch("/api/unit-test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -363,7 +365,7 @@ export default function HomePage() {
     setLoading(true);
     setActiveTab("bias-audit");
     try {
-      const res = await fetch("/api/bias-audit", {
+      const res = await apiFetch("/api/bias-audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -396,7 +398,7 @@ export default function HomePage() {
     setLoading(true);
     setActiveTab("multi-model");
     try {
-      const res = await fetch("/api/model-comparison-lab", {
+      const res = await apiFetch("/api/model-comparison-lab", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -449,7 +451,7 @@ export default function HomePage() {
     setLoading(true);
     setActiveTab("leaderboard");
     try {
-      const res = await fetch("/api/benchmarks/run", {
+      const res = await apiFetch("/api/benchmarks/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -504,6 +506,7 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
+      <TokenBanner />
       {/* Header */}
       <header className="border-b border-slate-800 bg-slate-900/75 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-4">

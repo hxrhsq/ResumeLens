@@ -151,7 +151,17 @@ export LLM_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
 export LLM_MODEL="qwen-plus"
 ```
 
-### 方式二：命令行一键审计（`resumelens` CLI）
+### 方式二：Docker Compose
+
+```bash
+docker compose up --build
+```
+
+两个服务都只发布到 `127.0.0.1`（工作台 <http://localhost:3000>、API <http://127.0.0.1:8000>），
+以非 root 用户运行，审计历史保存在 `resumelens-data` 卷里。web 镜像在构建时注入
+`BACKEND_URL=http://backend:8000`，因此 `/api/*` 转发会打到 backend 服务，而不是 web 容器自己。
+
+### 方式三：命令行一键审计（`resumelens` CLI）
 
 ```bash
 # 1. 一键运行 HR 专员 / 数据分析师岗位标准规范化与统一标准绑定评分
@@ -179,6 +189,39 @@ resumelens pair \
   --attribute school_tier \
   --sweep-confounders
 ```
+
+---
+
+## 安全与配置
+
+ResumeLens 是本地优先工具，没有账号体系，因此访问控制放在网络与来源层面，并提供一个可选的共享
+令牌用于对外暴露。
+
+**默认行为（无需任何配置）：**
+
+- 任何带跨站 `Origin` 的请求直接返回 `403`，同时覆盖跨域读取和跳过 CORS 预检的"简单请求"写入
+  （例如 `multipart/form-data` 上传）。
+- 只允许回环地址与内网客户端调用 API（含 `web` 服务所在的 Docker 网桥），其他来源返回 `403`
+  并提示配置令牌。
+- CORS 按来源逐个下发并带 `Vary: Origin`，默认放行 `localhost` / `127.0.0.1` / `[::1]` 的任意端口；
+  原来的 `allow_origins=["*"]` + `allow_credentials=True` 已移除。
+- 请求体上限 12 MiB，PDF 上传上限 10 MiB / 50 页，简历与 JD 文本字段上限 20,000 字符。
+- 运行记录 id 使用完整 UUID。
+
+**环境变量**
+
+| 变量 | 默认值 | 作用 |
+| :--- | :--- | :--- |
+| `RESUMELENS_API_TOKEN` | *（未设置）* | 设置后，除 `/api/health` 外所有接口都要求 `Authorization: Bearer <token>`（或 `X-API-Token`）。这是唯一推荐的对外暴露方式。 |
+| `RESUMELENS_HISTORY_REQUIRE_TOKEN` | *（未设置）* | 设为 `1` 时，即使在本地模式下 `/api/history*` 也要求令牌——历史 payload 含简历原文与可还原的 PII 保险箱。 |
+| `RESUMELENS_CORS_ORIGINS` | localhost 来源 | 逗号分隔的来源白名单，例如 `https://audit.internal.example`。 |
+| `RESUMELENS_MAX_BODY_MB` | `12` | 请求体上限。 |
+| `RESUMELENS_MAX_PDF_MB` | `10` | PDF 上传上限（最多 50 页）。 |
+| `RESUMELENS_DB_PATH` | `backend/resumelens.db` | SQLite 历史库位置；compose 指向 `resumelens-data` 卷。 |
+| `BACKEND_URL` | `http://127.0.0.1:8000` | Next.js 转发 `/api/*` 的目标。`next build` 会把 rewrite 固化进路由清单，因此 `next start` 必须在构建时就设置（Dockerfile 以 build arg 传入）。 |
+
+配置令牌后，工作台会提示输入一次（或从 `?token=…` 读取），并在每次请求中携带；Next.js 的 rewrite
+会把 `Authorization` 头转发给后端。
 
 ---
 

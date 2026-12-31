@@ -1,9 +1,13 @@
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-DB_PATH = Path(__file__).resolve().parent.parent.parent / "resumelens.db"
+# Override with RESUMELENS_DB_PATH so the container can keep history on a
+# volume instead of inside the image layer (see docker-compose.yml).
+_DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent.parent / "resumelens.db"
+DB_PATH = Path(os.environ.get("RESUMELENS_DB_PATH") or _DEFAULT_DB_PATH)
 
 
 def init_db() -> None:

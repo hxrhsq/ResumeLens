@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api";
 import React, { useState } from "react";
 import {
   ClipboardCheck,
@@ -152,7 +153,7 @@ export function JobNormalizerPanel({
     setLoadingNorm(true);
     onEvalResult(null);
     try {
-      const res = await fetch("/api/normalize-jd", {
+      const res = await apiFetch("/api/normalize-jd", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -175,7 +176,7 @@ export function JobNormalizerPanel({
   const handleLoadRolePreset = async (presetKey: "hr_specialist" | "data_analyst") => {
     onError(null);
     try {
-      const res = await fetch("/api/jd-presets");
+      const res = await apiFetch("/api/jd-presets");
       if (!res.ok) throw new Error("无法加载岗位预设模板");
       const data = await res.json();
       const preset = data.presets?.[presetKey];
@@ -196,7 +197,7 @@ export function JobNormalizerPanel({
     onError(null);
     setLoadingEval(true);
     try {
-      const res = await fetch("/api/rubric-evaluate", {
+      const res = await apiFetch("/api/rubric-evaluate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

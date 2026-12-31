@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api";
 import React, { useState } from "react";
 import {
   FileSearch,
@@ -140,7 +141,7 @@ export function DecisionExplainerPanel({
     onError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/decision-explainer", {
+      const res = await apiFetch("/api/decision-explainer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

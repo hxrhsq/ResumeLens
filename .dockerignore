@@ -1,0 +1,44 @@
+# Keep the build context small and, more importantly, keep candidate data and
+# secrets out of the images: backend/resumelens.db holds resume text and the
+# reversible PII vault.
+
+# Version control & CI
+.git
+.gitignore
+.github
+
+# Dependencies & build output
+node_modules
+**/node_modules
+apps/web/.next
+apps/web/out
+**/dist
+
+# Python caches & virtualenvs
+__pycache__
+**/__pycache__
+*.py[cod]
+.venv
+venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.egg-info
+**/*.egg-info
+
+# Local data — never bake it into an image
+**/*.db
+**/*.db-wal
+**/*.db-shm
+data
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Not needed at runtime
+docs
+evidence
+**/*.log
+**/*.zip

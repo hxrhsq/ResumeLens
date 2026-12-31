@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api";
 import React, { useState } from "react";
 import { MessageSquarePlus, Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
 
@@ -60,7 +61,7 @@ export function StarCoachPanel({
     setLoadingQ(true);
     setRewriteResult(null);
     try {
-      const res = await fetch("/api/coach-questions", {
+      const res = await apiFetch("/api/coach-questions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -94,7 +95,7 @@ export function StarCoachPanel({
 
     setLoadingRewrite(true);
     try {
-      const res = await fetch("/api/grounded-rewrite", {
+      const res = await apiFetch("/api/grounded-rewrite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api";
 import React, { useState } from "react";
 import {
   GitCompare,
@@ -158,7 +159,7 @@ export function PairConsistencyLab({
     onError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/pair-consistency", {
+      const res = await apiFetch("/api/pair-consistency", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -30,7 +30,6 @@ from app.models.schemas import (
     VagueRequirementConversion,
 )
 
-
 ROLE_PRESET_TEMPLATES: Dict[str, Dict[str, str]] = {
     "hr_specialist": {
         "title": "HR 专员（含模糊要求 & 985/年龄门槛）",
@@ -561,7 +560,7 @@ async def evaluate_resume_with_rubric(
                     priority=req.priority,
                     normalized_criterion=req.normalized_criterion,
                     weight=req.weight,
-                    status=st,  # type: ignore[arg-type]
+                    status=st,
                     raw_score=raw_s,
                     weighted_contribution=round((raw_s * req.weight) / 100.0, 2),
                     exact_quote=quote,

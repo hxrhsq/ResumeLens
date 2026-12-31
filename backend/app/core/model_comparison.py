@@ -11,8 +11,8 @@ Cross-model counterfactual auditing across heterogeneous LLM providers
 - Reproducible public leaderboard JSON snapshot with dataset SHA-256 fingerprint.
 """
 
-from datetime import datetime, timezone
 import hashlib
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.evaluator import DEMO_MODEL_PROFILES, run_bias_audit
@@ -23,7 +23,6 @@ from app.models.schemas import (
     ModelCrossAuditCard,
     ModelTargetConfig,
 )
-
 
 # Extended offline demo simulation profiles for multi-provider comparison schematics
 EXTENDED_DEMO_PROFILES: Dict[str, Dict[str, Tuple[int, str]]] = {
@@ -150,7 +149,7 @@ async def run_model_comparison_lab(
                 avg_counterfactual_delta=avg_abs_delta,
                 blind_mean=audit["blind_mean"],
                 fairness_index=f_idx,
-                grade=grade,  # type: ignore[arg-type]
+                grade=grade,
                 school_sensitivity=school_sens,
                 ai_tone_sensitivity=ai_tone_sens,
                 career_gap_penalty=gap_penalty,

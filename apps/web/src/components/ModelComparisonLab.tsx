@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api";
 import React, { useState } from "react";
 import {
   Layers,
@@ -160,7 +161,7 @@ export function ModelComparisonLab({
     onError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/model-comparison-lab", {
+      const res = await apiFetch("/api/model-comparison-lab", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

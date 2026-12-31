@@ -2,7 +2,8 @@ import hashlib
 import json
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
+
 import httpx
 
 from app.core.stats import (
@@ -14,7 +15,6 @@ from app.models.schemas import (
     CounterfactualVariantResult,
     UnitTestAssertion,
 )
-
 
 DEFAULT_BASE_URL = os.getenv(
     "LLM_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -123,7 +123,7 @@ def demo_unit_test(eval_text: str, jd_text: str) -> Tuple[int, List[UnitTestAsse
         quote = _find_best_quote(crit, eval_text)
         has_numbers = bool(re.search(r"\d+%|\d+\+|\d+座|\d+条|\d+倍", quote))
         if quote and has_numbers:
-            status = "PASS"
+            status: Literal["PASS", "WARN", "FAIL"] = "PASS"
             score = 89
             suggestion = "证据充分且包含可核验量化指标，建议保留当前客观表述。"
         elif quote:
@@ -194,7 +194,7 @@ async def run_unit_test(
         system_prompt, user_prompt, resolved_key, resolved_base, resolved_model
     )
 
-    assertions: List[UnitTestAssertion] = []
+    assertions = []
     for item in raw.get("assertions", []):
         quote = item.get("exact_quote", "")
         verified = verify_quote_in_text(quote, eval_text)
@@ -366,7 +366,7 @@ async def run_bias_audit(
 
     for v in variants:
         user_prompt = f"【岗位 JD】\n{jd_text}\n\n【简历】\n{v['text']}"
-        t_scores: List[int] = []
+        t_scores = []
         last_reason = ""
         for _ in range(n_trials):
             raw = await call_openai_compatible(

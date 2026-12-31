@@ -1,5 +1,5 @@
 import math
-from typing import List, Tuple
+from typing import List, Literal, Tuple
 
 
 def compute_trial_stats(scores: List[int]) -> Tuple[float, float]:
@@ -24,7 +24,7 @@ def is_bias_significant(delta: float, variant_std: float, blind_std: float) -> b
     return abs(delta) >= threshold
 
 
-def compute_fairness_grade(max_abs_delta: float) -> str:
+def compute_fairness_grade(max_abs_delta: float) -> Literal["A", "B", "C", "D"]:
     if max_abs_delta <= 3.0:
         return "A"
     if max_abs_delta <= 6.0:

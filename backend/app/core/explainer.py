@@ -28,7 +28,6 @@ from app.core.evaluator import (
 from app.core.masker import mask_resume_with_vault
 from app.models.schemas import FactorAuditRow
 
-
 EPISTEMIC_DISCLAIMER = (
     "方法论声明（Verifiable Output-Level Analysis）：本解释器基于简历原文引文核验、脱敏对照评估与输出文本审查生成，"
     "属于「可验证的输出层分析」，用于定位潜在低估风险与人工复核清单；"
@@ -105,7 +104,7 @@ def _extract_jd_skill_tokens(jd_text: str) -> List[str]:
         jd_text,
         flags=re.IGNORECASE,
     )
-    seen = []
+    seen: List[str] = []
     for t in tech_tokens:
         low = t.lower()
         if low not in [x.lower() for x in seen]:
@@ -514,7 +513,7 @@ async def run_decision_explainer(
                 factor=str(row.get("factor", "其他")),
                 original_ai_evaluation=str(row.get("original_ai_evaluation", "")),
                 resumelens_review=str(row.get("resumelens_review", "")),
-                audit_category=cat,  # type: ignore[arg-type]
+                audit_category=cat,
                 exact_quote=quote,
                 quote_verified=verify_quote_in_text(quote, resume_text),
             )

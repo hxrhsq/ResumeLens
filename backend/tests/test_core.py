@@ -1,5 +1,5 @@
 import asyncio
-import json
+
 from fastapi.testclient import TestClient
 
 from app.core.masker import mask_resume_with_vault
