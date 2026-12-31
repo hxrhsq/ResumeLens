@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch, llmHeaders } from "@/lib/api";
 import React, { useState } from "react";
 import {
   FileSearch,
@@ -140,17 +141,14 @@ export function DecisionExplainerPanel({
     onError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/decision-explainer", {
+      const res = await apiFetch("/api/decision-explainer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl, model }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: targetResume,
           jd_text: targetJd,
           original_ai_score: targetScore,
           original_ai_commentary: targetCommentary,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          model: model || null,
         }),
       });
       if (!res.ok) throw new Error("AI 招聘决策解释器执行失败");

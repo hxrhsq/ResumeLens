@@ -25,5 +25,30 @@ resumelens compare \
   --snapshot-out benchmarks/leaderboard/submissions/my_run_snapshot.json
 ```
 
-2. Verify `verified_live_only: true` and `dataset_fingerprint` inside the exported JSON snapshot.
+2. Validate the snapshot before opening the PR:
+
+```bash
+resumelens validate-snapshot --snapshot benchmarks/leaderboard/submissions/my_run_snapshot.json
+```
+
 3. Open a Pull Request adding your JSON snapshot under `benchmarks/leaderboard/submissions/`.
+
+## Current State
+
+**No measured snapshot is committed yet.** `benchmarks/leaderboard/submissions/` is empty: producing a
+snapshot requires live API credentials (`LLM_API_KEY`), and simulated numbers are never published
+here. Until a real run is submitted, treat every score shown in the workbench as a UI preview.
+
+## What the Validator Rejects
+
+`resumelens validate-snapshot` (backed by `backend/app/core/leaderboard.py`) fails a submission when:
+
+- `schema_version` is not `resumelens-leaderboard-v1.3`;
+- `verified_live_only` is not `true` — offline DEMO runs are not eligible;
+- any model card has `mode != "llm"` or `status != "tested"`;
+- `trials_per_variant` is below 3 (stability claims need repeated trials);
+- `dataset_fingerprint` is missing/empty or `timestamp_utc` is not ISO-8601;
+- required top-level or per-card fields are missing, or two cards describe the same provider/model.
+
+CI runs the same check over `benchmarks/leaderboard/submissions/`, so a demo run cannot be merged
+into the public leaderboard by accident.

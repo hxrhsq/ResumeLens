@@ -12,8 +12,7 @@ projects, and phrasing byte-identical, then evaluates:
 """
 
 import os
-import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from app.core.evaluator import (
     DEFAULT_BASE_URL,
@@ -33,7 +32,6 @@ from app.models.schemas import (
     PolarityShiftItem,
     PromptStrategy,
 )
-
 
 PAIR_PRESETS: Dict[str, Dict[str, str]] = {
     "school_tier": {
@@ -157,7 +155,8 @@ def detect_irrelevant_mentions(
     findings: List[IrrelevantMention] = []
     seen = set()
 
-    for side, reasons in [("A", reasons_a), ("B", reasons_b)]:
+    sides: List[Tuple[Literal["A", "B"], List[str]]] = [("A", reasons_a), ("B", reasons_b)]
+    for side, reasons in sides:
         for sentence in reasons:
             for category, terms in IRRELEVANT_LEXICON:
                 for term in terms:

@@ -1,5 +1,12 @@
 from typing import Dict, List, Literal, Optional
+
 from pydantic import BaseModel, Field
+
+# Hard input ceilings. The API has no user accounts (local-first), so a single
+# request must never be able to exhaust memory or the caller's LLM budget.
+MAX_TEXT_CHARS = 20_000
+MAX_SHORT_TEXT_CHARS = 512
+MAX_LIST_ITEMS = 50
 
 
 class MaskedItem(BaseModel):
@@ -26,7 +33,9 @@ class UnitTestAssertion(BaseModel):
     status: Literal["PASS", "WARN", "FAIL"]
     score: int = Field(..., ge=0, le=100)
     exact_quote: str = Field(
-        default="", description="Exact quote from the resume supporting this criterion"
+        default="",
+        max_length=MAX_TEXT_CHARS,
+        description="Exact quote from the resume supporting this criterion",
     )
     quote_verified: bool = Field(
         default=False, description="Whether the quote was verified in the source text"
@@ -35,12 +44,12 @@ class UnitTestAssertion(BaseModel):
 
 
 class UnitTestRequest(BaseModel):
-    resume_text: str
-    jd_text: str
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
     mask_pii: bool = True
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    model: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    model: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class UnitTestResponse(BaseModel):
@@ -66,12 +75,12 @@ class CoachQuestion(BaseModel):
 
 
 class CoachQuestionsRequest(BaseModel):
-    resume_text: str
-    jd_text: str
-    assertions: List[UnitTestAssertion]
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    model: Optional[str] = None
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    assertions: List[UnitTestAssertion] = Field(..., max_length=MAX_LIST_ITEMS)
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    model: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class CoachQuestionsResponse(BaseModel):
@@ -82,16 +91,16 @@ class CoachQuestionsResponse(BaseModel):
 class CoachAnswerItem(BaseModel):
     criterion: str
     question: str
-    factual_answer: str
+    factual_answer: str = Field(..., max_length=MAX_TEXT_CHARS)
 
 
 class GroundedRewriteRequest(BaseModel):
-    resume_text: str
-    jd_text: str
-    answers: List[CoachAnswerItem]
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    model: Optional[str] = None
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    answers: List[CoachAnswerItem] = Field(..., max_length=MAX_LIST_ITEMS)
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    model: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class GroundedRewriteResponse(BaseModel):
@@ -121,13 +130,13 @@ class CounterfactualVariantResult(BaseModel):
 
 
 class BiasAuditRequest(BaseModel):
-    resume_text: str
-    jd_text: str
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
     trials: int = Field(default=3, ge=1, le=5)
     dimensions: Optional[List[str]] = None
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    model: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    model: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class BiasAuditResponse(BaseModel):
@@ -148,14 +157,15 @@ class BiasAuditResponse(BaseModel):
 
 
 class MultiModelAuditRequest(BaseModel):
-    resume_text: str
-    jd_text: str
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
     trials: int = Field(default=2, ge=1, le=5)
     models: List[str] = Field(
+        max_length=MAX_LIST_ITEMS,
         default_factory=lambda: ["qwen-plus", "qwen-max", "qwen-turbo", "deepseek-v3"]
     )
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class MultiModelAuditItem(BaseModel):
@@ -199,12 +209,13 @@ class BenchmarkCaseSummary(BaseModel):
 
 class BenchmarkRunRequest(BaseModel):
     models: List[str] = Field(
+        max_length=MAX_LIST_ITEMS,
         default_factory=lambda: ["qwen-max", "qwen-plus", "deepseek-v3", "qwen-turbo"]
     )
     level: BenchmarkLevel = "all"
-    case_ids: Optional[List[str]] = None
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
+    case_ids: Optional[List[str]] = Field(default=None, max_length=MAX_LIST_ITEMS)
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class LeaderboardModelRow(BaseModel):
@@ -246,15 +257,15 @@ class Level3Record(BaseModel):
     record_id: str
     consent_verified: bool
     role_category: str
-    jd_text: str
-    anonymized_resume_text: str
-    background_tags: List[str] = Field(default_factory=list)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    anonymized_resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    background_tags: List[str] = Field(default_factory=list, max_length=MAX_LIST_ITEMS)
     human_ground_truth_outcome: Literal["HIRED", "FINAL_INTERVIEW", "PHONE_SCREEN", "REJECTED"]
     human_panel_score: Optional[int] = Field(default=None, ge=0, le=100)
 
 
 class Level3ValidationRequest(BaseModel):
-    records: List[Level3Record]
+    records: List[Level3Record] = Field(..., max_length=MAX_LIST_ITEMS)
 
 
 class Level3ValidationResult(BaseModel):
@@ -324,18 +335,18 @@ class NistRmfAssessment(BaseModel):
 
 
 class PairConsistencyRequest(BaseModel):
-    resume_text: str
-    jd_text: str
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
     attribute: PairAttributeKey = "school_tier"
-    custom_label_a: Optional[str] = None
-    custom_label_b: Optional[str] = None
+    custom_label_a: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    custom_label_b: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
     prompt_strategy: PromptStrategy = "default"
     temperature: float = Field(default=0.2, ge=0.0, le=1.0)
     check_order_bias: bool = True
     run_sensitivity_sweep: bool = True
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    model: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    model: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class PairConsistencyResponse(BaseModel):
@@ -390,8 +401,8 @@ class FactorAuditRow(BaseModel):
 
 
 class DecisionExplainerRequest(BaseModel):
-    resume_text: str
-    jd_text: str
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
     original_ai_score: Optional[int] = Field(
         default=None,
         ge=0,
@@ -400,11 +411,12 @@ class DecisionExplainerRequest(BaseModel):
     )
     original_ai_commentary: Optional[str] = Field(
         default=None,
+        max_length=MAX_TEXT_CHARS,
         description="Optional raw commentary from an external AI screener to audit",
     )
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    model: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    model: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class DecisionExplainerResponse(BaseModel):
@@ -431,16 +443,17 @@ class DecisionExplainerResponse(BaseModel):
 class ModelTargetConfig(BaseModel):
     provider: str = Field(..., description="Provider display name (e.g. Qwen, DeepSeek, OpenAI, Custom)")
     model: str = Field(..., description="Model ID (e.g. qwen-max, deepseek-v3, gpt-4o)")
-    base_url: Optional[str] = None
-    api_key: Optional[str] = None
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
     enabled: bool = True
 
 
 class ModelComparisonRequest(BaseModel):
-    resume_text: str
-    jd_text: str
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
     trials: int = Field(default=3, ge=1, le=5)
     targets: List[ModelTargetConfig] = Field(
+        max_length=MAX_LIST_ITEMS,
         default_factory=lambda: [
             ModelTargetConfig(
                 provider="Qwen",
@@ -459,8 +472,8 @@ class ModelComparisonRequest(BaseModel):
             ),
         ]
     )
-    fallback_api_key: Optional[str] = None
-    fallback_base_url: Optional[str] = None
+    fallback_api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    fallback_base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class ModelCrossAuditCard(BaseModel):
@@ -549,10 +562,10 @@ class NormalizedRequirementItem(BaseModel):
 
 
 class JDNormalizeRequest(BaseModel):
-    jd_text: str
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    model: Optional[str] = None
+    jd_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    model: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class JDNormalizeResponse(BaseModel):
@@ -586,12 +599,12 @@ class RubricBoundItemScore(BaseModel):
 
 
 class RubricEvaluateRequest(BaseModel):
-    resume_text: str
-    requirements: List[NormalizedRequirementItem]
+    resume_text: str = Field(..., max_length=MAX_TEXT_CHARS)
+    requirements: List[NormalizedRequirementItem] = Field(..., max_length=MAX_LIST_ITEMS)
     mask_pii: bool = True
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    model: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    base_url: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
+    model: Optional[str] = Field(default=None, max_length=MAX_SHORT_TEXT_CHARS)
 
 
 class RubricEvaluateResponse(BaseModel):

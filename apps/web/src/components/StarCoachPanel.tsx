@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch, llmHeaders } from "@/lib/api";
 import React, { useState } from "react";
 import { MessageSquarePlus, Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
 
@@ -60,16 +61,13 @@ export function StarCoachPanel({
     setLoadingQ(true);
     setRewriteResult(null);
     try {
-      const res = await fetch("/api/coach-questions", {
+      const res = await apiFetch("/api/coach-questions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl, model }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: resumeText,
           jd_text: jdText,
           assertions,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          model: model || null,
         }),
       });
       if (res.ok) {
@@ -94,16 +92,13 @@ export function StarCoachPanel({
 
     setLoadingRewrite(true);
     try {
-      const res = await fetch("/api/grounded-rewrite", {
+      const res = await apiFetch("/api/grounded-rewrite", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl, model }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: resumeText,
           jd_text: jdText,
           answers: payloadAnswers,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          model: model || null,
         }),
       });
       if (res.ok) {

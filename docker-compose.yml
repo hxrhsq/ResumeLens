@@ -3,18 +3,56 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    # Publish on the loopback interface only: the API is local-first and has no
+    # user accounts, so it must not be reachable from the network by default.
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - LLM_API_KEY=${LLM_API_KEY:-}
       - LLM_BASE_URL=${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
       - LLM_MODEL=${LLM_MODEL:-qwen-plus}
+      # History lives on a named volume instead of the image layer.
+      - RESUMELENS_DB_PATH=/data/resumelens.db
+      # Leave empty for local-only mode; set it to require a bearer token.
+      - RESUMELENS_API_TOKEN=${RESUMELENS_API_TOKEN:-}
+      - RESUMELENS_CORS_ORIGINS=${RESUMELENS_CORS_ORIGINS:-}
+    volumes:
+      - resumelens-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      args:
+        # Inside the web container 127.0.0.1 is the web container itself, so the
+        # /api/* rewrite has to point at the backend service.
+        BACKEND_URL: http://backend:8000
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
+    environment:
+      - BACKEND_URL=http://backend:8000
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  resumelens-data:

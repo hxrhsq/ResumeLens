@@ -2,10 +2,12 @@ import argparse
 import asyncio
 import json
 from pathlib import Path
+
 from app.core.benchmark import run_fairness_benchmark
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.explainer import run_decision_explainer
 from app.core.jd_normalizer import evaluate_resume_with_rubric, normalize_job_description
+from app.core.leaderboard import validate_snapshot_file
 from app.core.masker import mask_resume_with_vault
 from app.core.model_comparison import run_model_comparison_lab
 from app.core.pair_consistency import run_pair_consistency_audit
@@ -193,6 +195,35 @@ async def _run(args: argparse.Namespace) -> None:
             print(md)
 
 
+def _validate_snapshots(paths: list[str]) -> int:
+    """Validate snapshot files (or every *.json inside the given directories)."""
+    files: list[Path] = []
+    for raw in paths:
+        path = Path(raw)
+        if path.is_dir():
+            files.extend(sorted(path.glob("*.json")))
+        elif not path.exists() and path.suffix.lower() != ".json":
+            print(f"Skip (not found): {path}")
+        else:
+            files.append(path)
+
+    if not files:
+        print("No snapshot files found.")
+        return 0
+
+    failed = 0
+    for file_path in files:
+        issues = validate_snapshot_file(file_path)
+        if issues:
+            failed += 1
+            print(f"FAIL {file_path}")
+            for issue in issues:
+                print(f"  - {issue}")
+        else:
+            print(f"OK   {file_path}")
+    return 1 if failed else 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="ResumeLens v1.4 CLI")
     parser.add_argument(
@@ -205,6 +236,7 @@ def main() -> None:
             "explain",
             "compare",
             "benchmark",
+            "validate-snapshot",
         ],
     )
     parser.add_argument("--resume", default=None, help="Path to resume text file")
@@ -240,7 +272,15 @@ def main() -> None:
     parser.add_argument("--model", default=None)
     parser.add_argument("--out", default=None, help="Output Markdown path")
     parser.add_argument("--snapshot-out", default=None, help="Output reproducible JSON snapshot path for compare command")
+    parser.add_argument(
+        "--snapshot",
+        action="append",
+        default=None,
+        help="Snapshot JSON file or directory to validate (repeatable, validate-snapshot command)",
+    )
     args = parser.parse_args()
+    if args.command == "validate-snapshot":
+        raise SystemExit(_validate_snapshots(args.snapshot or []))
     asyncio.run(_run(args))
 
 

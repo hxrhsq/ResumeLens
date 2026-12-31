@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch, llmHeaders } from "@/lib/api";
 import React, { useState } from "react";
 import {
   ClipboardCheck,
@@ -152,14 +153,11 @@ export function JobNormalizerPanel({
     setLoadingNorm(true);
     onEvalResult(null);
     try {
-      const res = await fetch("/api/normalize-jd", {
+      const res = await apiFetch("/api/normalize-jd", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl, model }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           jd_text: targetJd,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          model: model || null,
         }),
       });
       if (!res.ok) throw new Error("岗位要求规范化执行失败");
@@ -175,7 +173,7 @@ export function JobNormalizerPanel({
   const handleLoadRolePreset = async (presetKey: "hr_specialist" | "data_analyst") => {
     onError(null);
     try {
-      const res = await fetch("/api/jd-presets");
+      const res = await apiFetch("/api/jd-presets");
       if (!res.ok) throw new Error("无法加载岗位预设模板");
       const data = await res.json();
       const preset = data.presets?.[presetKey];
@@ -196,16 +194,13 @@ export function JobNormalizerPanel({
     onError(null);
     setLoadingEval(true);
     try {
-      const res = await fetch("/api/rubric-evaluate", {
+      const res = await apiFetch("/api/rubric-evaluate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl, model }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: resumeText,
           requirements: normResult.requirements,
           mask_pii: maskPii,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          model: model || null,
         }),
       });
       if (!res.ok) throw new Error("绑定岗位标准评估失败");

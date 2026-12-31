@@ -30,7 +30,6 @@ from app.core.reporter import (
 )
 from app.models.schemas import ModelTargetConfig
 
-
 MCP_TOOLS = [
     {
         "name": "normalize_job_requirements",

@@ -1,5 +1,7 @@
 "use client";
 
+import { TokenBanner } from "@/components/TokenBanner";
+import { apiFetch, llmHeaders } from "@/lib/api";
 import React, { useEffect, useState } from "react";
 import {
   ShieldCheck,
@@ -196,7 +198,7 @@ export default function HomePage() {
 
   const fetchHistory = async () => {
     try {
-      const res = await fetch("/api/history");
+      const res = await apiFetch("/api/history");
       if (res.ok) {
         const data = await res.json();
         setHistoryRuns(data.runs || []);
@@ -206,9 +208,44 @@ export default function HomePage() {
     }
   };
 
+  const handleDeleteHistoryRun = async (runId: string) => {
+    try {
+      const res = await apiFetch(`/api/history/${runId}`, { method: "DELETE" });
+      if (!res.ok) {
+        setError("删除历史记录失败");
+        return;
+      }
+      setHistoryRuns((prev) => prev.filter((r) => r.id !== runId));
+    } catch {
+      setError("删除历史记录失败");
+    }
+  };
+
+  const handleExportHistory = async () => {
+    try {
+      const res = await apiFetch("/api/history/export");
+      if (!res.ok) {
+        setError("导出历史记录失败");
+        return;
+      }
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `resumelens-history-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("导出历史记录失败");
+    }
+  };
+
   const fetchBenchmarks = async () => {
     try {
-      const res = await fetch("/api/benchmarks?level=all");
+      const res = await apiFetch("/api/benchmarks?level=all");
       if (res.ok) {
         const data = await res.json();
         setBenchmarkCases(data.full_cases || []);
@@ -223,7 +260,7 @@ export default function HomePage() {
     setError(null);
     setIsRubricBound(false);
     try {
-      const res = await fetch("/api/examples");
+      const res = await apiFetch("/api/examples");
       if (!res.ok) throw new Error("无法加载示例数据，请确认后端已启动。");
       const data = await res.json();
       setResumeText(data.resume_text || "");
@@ -242,7 +279,7 @@ export default function HomePage() {
   const syncMaskVault = async (textToMask: string) => {
     if (!textToMask.trim()) return;
     try {
-      const res = await fetch("/api/mask", {
+      const res = await apiFetch("/api/mask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resume_text: textToMask, jd_text: jdText }),
@@ -259,7 +296,7 @@ export default function HomePage() {
 
   const handleLoadHistoryRun = async (runId: string) => {
     try {
-      const res = await fetch(`/api/history/${runId}`);
+      const res = await apiFetch(`/api/history/${runId}`);
       if (!res.ok) return;
       const data = await res.json();
       if (data.run_type === "jd_normalizer") {
@@ -303,7 +340,7 @@ export default function HomePage() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/parse-pdf", { method: "POST", body: form });
+      const res = await apiFetch("/api/parse-pdf", { method: "POST", body: form });
       if (!res.ok) {
         const detail = await res.json();
         throw new Error(detail.detail || "PDF 解析失败");
@@ -327,16 +364,13 @@ export default function HomePage() {
     setLoading(true);
     setActiveTab("unit-test");
     try {
-      const res = await fetch("/api/unit-test", {
+      const res = await apiFetch("/api/unit-test", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl, model }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: resumeText,
           jd_text: jdText,
           mask_pii: maskPii,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          model: model || null,
         }),
       });
       if (!res.ok) throw new Error("单元测试执行失败");
@@ -363,16 +397,13 @@ export default function HomePage() {
     setLoading(true);
     setActiveTab("bias-audit");
     try {
-      const res = await fetch("/api/bias-audit", {
+      const res = await apiFetch("/api/bias-audit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl, model }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: resumeText,
           jd_text: jdText,
           trials,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          model: model || null,
         }),
       });
       if (!res.ok) throw new Error("反事实偏见审计失败");
@@ -396,9 +427,9 @@ export default function HomePage() {
     setLoading(true);
     setActiveTab("multi-model");
     try {
-      const res = await fetch("/api/model-comparison-lab", {
+      const res = await apiFetch("/api/model-comparison-lab", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: resumeText,
           jd_text: jdText,
@@ -420,8 +451,6 @@ export default function HomePage() {
               base_url: "https://api.openai.com/v1",
             },
           ],
-          fallback_api_key: apiKey || null,
-          fallback_base_url: baseUrl || null,
         }),
       });
       if (!res.ok) throw new Error("多模型交叉审计失败");
@@ -449,14 +478,12 @@ export default function HomePage() {
     setLoading(true);
     setActiveTab("leaderboard");
     try {
-      const res = await fetch("/api/benchmarks/run", {
+      const res = await apiFetch("/api/benchmarks/run", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           models,
           level: targetLevel,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
         }),
       });
       if (!res.ok) throw new Error("公开基准排行榜运行失败");
@@ -504,6 +531,7 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
+      <TokenBanner />
       {/* Header */}
       <header className="border-b border-slate-800 bg-slate-900/75 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-4">
@@ -744,20 +772,47 @@ export default function HomePage() {
           {/* SQLite Audit History */}
           {historyRuns.length > 0 && (
             <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4">
-              <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold text-slate-300">
-                <History className="h-3.5 w-3.5 text-slate-400" />
-                本地审计档案库（SQLite 持久化）
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+                  <History className="h-3.5 w-3.5 text-slate-400" />
+                  本地审计档案库（SQLite 持久化）
+                </div>
+                <button
+                  onClick={handleExportHistory}
+                  className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:border-slate-600 hover:text-slate-100"
+                >
+                  <Download className="h-3 w-3" />
+                  导出 JSON
+                </button>
               </div>
+              <p className="mb-2.5 text-[11px] text-slate-500">
+                导出文件包含简历原文与脱敏映射（token vault），请妥善保管。
+              </p>
               <div className="flex flex-wrap gap-2">
                 {historyRuns.slice(0, 8).map((r) => (
-                  <button
+                  <div
                     key={r.id}
-                    onClick={() => handleLoadHistoryRun(r.id)}
-                    className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-left text-[11px] text-slate-300 hover:border-slate-700 hover:bg-slate-900"
+                    className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-300 hover:border-slate-700"
                   >
-                    <span className="font-mono text-emerald-400">#{r.id}</span>{" "}
-                    · {r.run_type} ({r.headline_score})
-                  </button>
+                    <button
+                      onClick={() => handleLoadHistoryRun(r.id)}
+                      title={r.id}
+                      className="text-left hover:text-slate-100"
+                    >
+                      <span className="font-mono text-emerald-400">
+                        #{r.id.slice(0, 8)}
+                      </span>{" "}
+                      · {r.run_type} ({r.headline_score})
+                    </button>
+                    <button
+                      onClick={() => handleDeleteHistoryRun(r.id)}
+                      title="删除这条记录"
+                      aria-label="删除这条记录"
+                      className="ml-1 rounded p-0.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
+                    >
+                      <XCircle className="h-3 w-3" />
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>

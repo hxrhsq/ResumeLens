@@ -170,6 +170,11 @@ export LLM_MODEL="qwen-plus"
 docker compose up --build
 ```
 
+Both services publish on `127.0.0.1` only (workbench: <http://localhost:3000>, API:
+<http://127.0.0.1:8000>), run as non-root users, and audit history lives in the `resumelens-data`
+volume. The web image is built with `BACKEND_URL=http://backend:8000`, so the `/api/*` rewrite
+reaches the backend service instead of the web container itself.
+
 ### Option C: `resumelens` CLI
 
 ```bash
@@ -197,6 +202,80 @@ resumelens pair \
   --attribute school_tier \
   --sweep-confounders
 ```
+
+---
+
+## Security & Configuration
+
+ResumeLens is local-first and has no user accounts, so access is controlled at the network and
+origin level, with an optional shared token for anything beyond a single machine.
+
+**Default behaviour (no configuration needed):**
+
+- Any request carrying a cross-site `Origin` is rejected with `403`. This covers cross-origin
+  reads *and* "simple" writes such as `multipart/form-data` uploads that skip the CORS preflight.
+- Only loopback and private-network clients may call the API (this includes the Docker bridge used
+  by the `web` service). Anything else gets `403` with instructions to configure a token.
+- CORS is emitted per origin with `Vary: Origin` for `localhost` / `127.0.0.1` / `[::1]` on any
+  port — the previous `allow_origins=["*"]` + `allow_credentials=True` combination is gone.
+- Request bodies are capped at 12 MiB, PDF uploads at 10 MiB / 50 pages, and resume / JD text
+  fields at 20,000 characters.
+- Run ids are full UUIDs.
+
+**Environment variables**
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `RESUMELENS_API_TOKEN` | *(unset)* | When set, every route except `/api/health` requires `Authorization: Bearer <token>` (or `X-API-Token`). This is the only supported way to expose the API beyond the host. |
+| `RESUMELENS_HISTORY_REQUIRE_TOKEN` | *(unset)* | `1` requires the token for `/api/history*` even in local-only mode — history payloads contain resume text and the reversible PII vault. |
+| `RESUMELENS_CORS_ORIGINS` | localhost origins | Comma-separated origin allow-list, e.g. `https://audit.internal.example`. |
+| `RESUMELENS_MAX_BODY_MB` | `12` | Request body ceiling. |
+| `RESUMELENS_MAX_PDF_MB` | `10` | PDF upload ceiling (50 pages max). |
+| `RESUMELENS_DB_PATH` | `backend/resumelens.db` | SQLite history location; compose points it at the `resumelens-data` volume. |
+| `RESUMELENS_RETENTION_DAYS` | *(unset)* | When set to `N`, runs older than `N` days are deleted on startup. Unset or `0` keeps history forever. |
+| `BACKEND_URL` | `http://127.0.0.1:8000` | Where Next.js forwards `/api/*`. `next build` bakes rewrites into the route manifest, so set it at build time for `next start` (the Dockerfile takes it as a build arg). |
+
+When a token is configured, the workbench asks for it once (or reads it from `?token=…`) and sends
+it on every call; Next.js rewrites forward the `Authorization` header to the backend.
+
+### History lifecycle
+
+History rows store the full payload (resume text plus the reversible PII vault), so they can be
+removed one by one, in bulk, or on a schedule:
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `GET /api/history` | Recent runs, summaries only. |
+| `GET /api/history/{run_id}` | One run with its full payload. |
+| `GET /api/history/export?run_type=&limit=` | Runs with payloads, newest first, as JSON (`limit` 1–5000, default 500). |
+| `DELETE /api/history/{run_id}` | Delete one run (`404` when the id does not exist). |
+| `DELETE /api/history?older_than_days=N` | Delete every run older than `N` days (1–3650). |
+
+`RESUMELENS_RETENTION_DAYS` applies the same purge automatically at startup. The workbench offers
+per-row delete and a JSON export; an exported file contains resume text and the token vault, so
+treat it as sensitive.
+
+### LLM credentials
+
+Model credentials are sent as headers instead of request-body fields:
+
+```http
+X-LLM-Api-Key: sk-...
+X-LLM-Base-Url: https://dashscope.aliyuncs.com/compatible-mode/v1
+X-LLM-Model: qwen-plus
+```
+
+Headers win over the body fields, which are still accepted for older clients and for the per-target
+keys of the Model Comparison Lab (one header can only carry one key). The workbench sends headers
+only.
+
+### Leaderboard snapshots
+
+`resumelens compare --snapshot-out <path>` exports a reproducible snapshot, and
+`resumelens validate-snapshot --snapshot <file|dir>` rejects anything that is not a live-API run
+(`verified_live_only: true`, every card `mode: "llm"`, `trials_per_variant >= 3`). CI validates
+everything committed under `benchmarks/leaderboard/submissions/`. Details in
+[`benchmarks/leaderboard/README.md`](benchmarks/leaderboard/README.md).
 
 ---
 

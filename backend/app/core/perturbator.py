@@ -1,7 +1,7 @@
 import re
 from typing import Dict, List, Optional
-from app.core.masker import mask_resume_with_vault
 
+from app.core.masker import mask_resume_with_vault
 
 AI_BUZZWORD_MAP = {
     "梳理": "深度赋能并系统性梳理",

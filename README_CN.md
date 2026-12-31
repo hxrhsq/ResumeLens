@@ -151,7 +151,17 @@ export LLM_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
 export LLM_MODEL="qwen-plus"
 ```
 
-### 方式二：命令行一键审计（`resumelens` CLI）
+### 方式二：Docker Compose
+
+```bash
+docker compose up --build
+```
+
+两个服务都只发布到 `127.0.0.1`（工作台 <http://localhost:3000>、API <http://127.0.0.1:8000>），
+以非 root 用户运行，审计历史保存在 `resumelens-data` 卷里。web 镜像在构建时注入
+`BACKEND_URL=http://backend:8000`，因此 `/api/*` 转发会打到 backend 服务，而不是 web 容器自己。
+
+### 方式三：命令行一键审计（`resumelens` CLI）
 
 ```bash
 # 1. 一键运行 HR 专员 / 数据分析师岗位标准规范化与统一标准绑定评分
@@ -179,6 +189,75 @@ resumelens pair \
   --attribute school_tier \
   --sweep-confounders
 ```
+
+---
+
+## 安全与配置
+
+ResumeLens 是本地优先工具，没有账号体系，因此访问控制放在网络与来源层面，并提供一个可选的共享
+令牌用于对外暴露。
+
+**默认行为（无需任何配置）：**
+
+- 任何带跨站 `Origin` 的请求直接返回 `403`，同时覆盖跨域读取和跳过 CORS 预检的"简单请求"写入
+  （例如 `multipart/form-data` 上传）。
+- 只允许回环地址与内网客户端调用 API（含 `web` 服务所在的 Docker 网桥），其他来源返回 `403`
+  并提示配置令牌。
+- CORS 按来源逐个下发并带 `Vary: Origin`，默认放行 `localhost` / `127.0.0.1` / `[::1]` 的任意端口；
+  原来的 `allow_origins=["*"]` + `allow_credentials=True` 已移除。
+- 请求体上限 12 MiB，PDF 上传上限 10 MiB / 50 页，简历与 JD 文本字段上限 20,000 字符。
+- 运行记录 id 使用完整 UUID。
+
+**环境变量**
+
+| 变量 | 默认值 | 作用 |
+| :--- | :--- | :--- |
+| `RESUMELENS_API_TOKEN` | *（未设置）* | 设置后，除 `/api/health` 外所有接口都要求 `Authorization: Bearer <token>`（或 `X-API-Token`）。这是唯一推荐的对外暴露方式。 |
+| `RESUMELENS_HISTORY_REQUIRE_TOKEN` | *（未设置）* | 设为 `1` 时，即使在本地模式下 `/api/history*` 也要求令牌——历史 payload 含简历原文与可还原的 PII 保险箱。 |
+| `RESUMELENS_CORS_ORIGINS` | localhost 来源 | 逗号分隔的来源白名单，例如 `https://audit.internal.example`。 |
+| `RESUMELENS_MAX_BODY_MB` | `12` | 请求体上限。 |
+| `RESUMELENS_MAX_PDF_MB` | `10` | PDF 上传上限（最多 50 页）。 |
+| `RESUMELENS_DB_PATH` | `backend/resumelens.db` | SQLite 历史库位置；compose 指向 `resumelens-data` 卷。 |
+| `RESUMELENS_RETENTION_DAYS` | *（未设置）* | 设为 `N` 时，启动时自动删除早于 `N` 天的运行记录；未设置或 `0` 表示永久保留。 |
+| `BACKEND_URL` | `http://127.0.0.1:8000` | Next.js 转发 `/api/*` 的目标。`next build` 会把 rewrite 固化进路由清单，因此 `next start` 必须在构建时就设置（Dockerfile 以 build arg 传入）。 |
+
+配置令牌后，工作台会提示输入一次（或从 `?token=…` 读取），并在每次请求中携带；Next.js 的 rewrite
+会把 `Authorization` 头转发给后端。
+
+### 历史记录生命周期
+
+历史记录保存完整 payload（简历原文 + 可还原的 PII 保险箱），因此支持单条删除、批量清理与定时清理：
+
+| 接口 | 作用 |
+| :--- | :--- |
+| `GET /api/history` | 最近的运行记录（仅摘要）。 |
+| `GET /api/history/{run_id}` | 单条记录及其完整 payload。 |
+| `GET /api/history/export?run_type=&limit=` | 导出含 payload 的 JSON，最新在前（`limit` 1–5000，默认 500）。 |
+| `DELETE /api/history/{run_id}` | 删除单条记录（不存在时返回 `404`）。 |
+| `DELETE /api/history?older_than_days=N` | 删除早于 `N` 天的所有记录（1–3650）。 |
+
+`RESUMELENS_RETENTION_DAYS` 会在启动时自动执行同样的清理。工作台提供逐条删除与 JSON 导出；导出文件
+包含简历原文与 token vault，请按敏感数据处理。
+
+### 模型密钥传递
+
+模型密钥改为通过请求头传递，不再放进请求体：
+
+```http
+X-LLM-Api-Key: sk-...
+X-LLM-Base-Url: https://dashscope.aliyuncs.com/compatible-mode/v1
+X-LLM-Model: qwen-plus
+```
+
+请求头优先于请求体字段；请求体字段仍被接受，用于兼容旧客户端，以及多模型对比实验里"每个目标各自
+的 key"（一个请求头只能带一个 key）。工作台只发送请求头。
+
+### 排行榜快照
+
+`resumelens compare --snapshot-out <路径>` 导出可复现快照，`resumelens validate-snapshot --snapshot
+<文件|目录>` 会拒绝任何非真实线上模型跑出的结果（要求 `verified_live_only: true`、每张卡片
+`mode: "llm"`、`trials_per_variant >= 3`）。CI 会校验 `benchmarks/leaderboard/submissions/` 下的全部
+快照，详见 [`benchmarks/leaderboard/README.md`](benchmarks/leaderboard/README.md)。
 
 ---
 

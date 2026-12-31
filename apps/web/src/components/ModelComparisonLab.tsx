@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch, llmHeaders } from "@/lib/api";
 import React, { useState } from "react";
 import {
   Layers,
@@ -160,9 +161,9 @@ export function ModelComparisonLab({
     onError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/model-comparison-lab", {
+      const res = await apiFetch("/api/model-comparison-lab", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey: fallbackApiKey, baseUrl: fallbackBaseUrl }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: resumeText,
           jd_text: jdText,
@@ -174,8 +175,6 @@ export function ModelComparisonLab({
             api_key: t.api_key || null,
             enabled: t.enabled,
           })),
-          fallback_api_key: fallbackApiKey || null,
-          fallback_base_url: fallbackBaseUrl || null,
         }),
       });
       if (!res.ok) throw new Error("多模型交叉审计执行失败");

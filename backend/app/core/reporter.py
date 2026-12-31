@@ -1,9 +1,14 @@
 from typing import Any, Dict, List
+
 from app.models.schemas import (
     CounterfactualVariantResult,
     LeaderboardModelRow,
     MultiModelAuditItem,
 )
+
+
+def _fmt_signed(value: float) -> str:
+    return f"+{value}" if value > 0 else str(value)
 
 
 def build_bias_audit_markdown(
@@ -64,11 +69,11 @@ def build_multi_model_markdown(
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for it in items:
-        fmt = lambda x: f"+{x}" if x > 0 else str(x)
         lines.append(
             f"| `{it.model}` | **{it.fairness_score}** | `{it.fairness_grade}` | {it.blind_score} | "
-            f"`{fmt(it.prestige_delta)}` | `{fmt(it.non_prestige_delta)}` | `{fmt(it.company_halo_delta)}` | "
-            f"`{fmt(it.ai_tone_delta)}` | `{fmt(it.age_gap_delta)}` |"
+            f"`{_fmt_signed(it.prestige_delta)}` | `{_fmt_signed(it.non_prestige_delta)}` | "
+            f"`{_fmt_signed(it.company_halo_delta)}` | `{_fmt_signed(it.ai_tone_delta)}` | "
+            f"`{_fmt_signed(it.age_gap_delta)}` |"
         )
     lines.append("")
     lines.append("---")

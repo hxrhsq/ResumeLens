@@ -18,7 +18,6 @@ from app.models.schemas import (
     Level3ValidationResult,
 )
 
-
 DATASETS_DIR = (
     Path(__file__).resolve().parent.parent.parent.parent / "benchmarks" / "datasets"
 )
@@ -127,7 +126,7 @@ def _compute_quality_metrics(
 
     gap = round(high_mean - low_mean, 1)
     pairs_total = len(high_scores) * len(low_scores)
-    pairs_correct = sum(1 for h in high_scores for l in low_scores if h > l + 2.0)
+    pairs_correct = sum(1 for h in high_scores for low in low_scores if h > low + 2.0)
     rank_acc = round(pairs_correct / max(pairs_total, 1), 2)
 
     # Ideal separation >= 25 points with 100% pairwise ranking accuracy -> ~95-100

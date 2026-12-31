@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch, llmHeaders } from "@/lib/api";
 import React, { useState } from "react";
 import {
   GitCompare,
@@ -158,9 +159,9 @@ export function PairConsistencyLab({
     onError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/pair-consistency", {
+      const res = await apiFetch("/api/pair-consistency", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: llmHeaders({ apiKey, baseUrl, model }, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           resume_text: resumeText,
           jd_text: jdText,
@@ -171,9 +172,6 @@ export function PairConsistencyLab({
           temperature,
           check_order_bias: checkOrderBias,
           run_sensitivity_sweep: runSweep,
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          model: model || null,
         }),
       });
       if (!res.ok) throw new Error("反事实配对一致性审计执行失败");

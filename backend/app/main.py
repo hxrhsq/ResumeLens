@@ -1,11 +1,14 @@
-from contextlib import asynccontextmanager
 import io
+import logging
 import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import List
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
+from typing import Dict, List, Literal, Optional
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from app.core.benchmark import (
     list_benchmark_summaries,
@@ -15,7 +18,16 @@ from app.core.benchmark import (
     validate_level3_records,
 )
 from app.core.coach import generate_coach_questions, run_grounded_rewrite
-from app.core.database import get_run_by_id, init_db, list_recent_runs, save_run
+from app.core.database import (
+    delete_run,
+    delete_runs_older_than,
+    export_runs,
+    get_run_by_id,
+    init_db,
+    list_recent_runs,
+    purge_expired_runs,
+    save_run,
+)
 from app.core.evaluator import run_bias_audit, run_unit_test
 from app.core.explainer import run_decision_explainer
 from app.core.jd_normalizer import (
@@ -37,8 +49,10 @@ from app.core.reporter import (
     build_pair_consistency_markdown,
     build_rubric_eval_markdown,
 )
+from app.core.security import SecurityMiddleware, get_max_pdf_bytes
 from app.core.stats import compute_fairness_grade, compute_fairness_index
 from app.models.schemas import (
+    MAX_TEXT_CHARS,
     BenchmarkLeaderboardResponse,
     BenchmarkLevel,
     BenchmarkRunRequest,
@@ -68,10 +82,15 @@ from app.models.schemas import (
     UnitTestResponse,
 )
 
+logger = logging.getLogger("resumelens")
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    purged = purge_expired_runs()
+    if purged:
+        logger.info("Retention policy removed %s expired run(s)", purged)
     yield
 
 
@@ -82,15 +101,34 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Cross-origin policy, optional token auth, the local-only network gate and the
+# request-body ceiling all live in SecurityMiddleware (see app/core/security.py).
+# The previous `allow_origins=["*"] + allow_credentials=True` combination let any
+# web page read resume text and the reversible PII vault from /api/history*.
+app.add_middleware(SecurityMiddleware)
 
 EXAMPLES_DIR = Path(__file__).resolve().parent.parent.parent / "examples"
+
+
+def llm_header_overrides(
+    x_llm_api_key: Optional[str] = Header(default=None, alias="X-LLM-Api-Key", max_length=512),
+    x_llm_base_url: Optional[str] = Header(default=None, alias="X-LLM-Base-Url", max_length=512),
+    x_llm_model: Optional[str] = Header(default=None, alias="X-LLM-Model", max_length=512),
+) -> Dict[str, Optional[str]]:
+    """LLM credentials sent as headers.
+
+    Headers win over the (deprecated) body fields: a key in the request body is
+    copied into devtools, proxy logs and error reports, while a header stays out
+    of the payload that gets persisted and logged.
+    """
+    return {"api_key": x_llm_api_key, "base_url": x_llm_base_url, "model": x_llm_model}
+
+MAX_PDF_PAGES = 50
+_PDF_READ_CHUNK = 1024 * 1024
+
+# Every stored run id is a full UUID on purpose: an 8-character prefix is
+# guessable, and /api/history already lists recent ids, so a short id was
+# effectively public.
 
 
 @app.get("/api/health")
@@ -114,13 +152,50 @@ def get_examples() -> dict:
 async def parse_pdf(file: UploadFile = File(...)) -> dict:
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Please upload a PDF file.")
-    content = await file.read()
-    reader = PdfReader(io.BytesIO(content))
-    pages = [page.extract_text() or "" for page in reader.pages]
+
+    # Read in chunks so an oversized upload is rejected before it is buffered.
+    max_bytes = get_max_pdf_bytes()
+    chunks: List[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(_PDF_READ_CHUNK)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"PDF too large (limit {max_bytes // (1024 * 1024)} MiB).",
+            )
+        chunks.append(chunk)
+    content = b"".join(chunks)
+
+    try:
+        reader = PdfReader(io.BytesIO(content))
+        page_count = len(reader.pages)
+        if page_count > MAX_PDF_PAGES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"PDF has {page_count} pages; the limit is {MAX_PDF_PAGES}.",
+            )
+        pages = [page.extract_text() or "" for page in reader.pages]
+    except HTTPException:
+        raise
+    except PdfReadError as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read PDF: {exc}") from exc
+
     text = "\n".join(pages).strip()
     if not text:
         raise HTTPException(status_code=422, detail="Could not extract text from PDF.")
-    return {"filename": file.filename, "text": text, "pages": len(reader.pages)}
+    if len(text) > MAX_TEXT_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=(
+                f"Extracted text is {len(text)} characters; the limit is {MAX_TEXT_CHARS}. "
+                "Upload a shorter resume."
+            ),
+        )
+    return {"filename": file.filename, "text": text, "pages": page_count}
 
 
 @app.post("/api/mask", response_model=MaskResponse)
@@ -140,15 +215,18 @@ def get_jd_presets() -> dict:
 
 
 @app.post("/api/normalize-jd", response_model=JDNormalizeResponse)
-async def normalize_jd_endpoint(req: JDNormalizeRequest) -> JDNormalizeResponse:
+async def normalize_jd_endpoint(
+    req: JDNormalizeRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
+) -> JDNormalizeResponse:
     res = await normalize_job_description(
         jd_text=req.jd_text,
-        api_key=req.api_key,
-        base_url=req.base_url,
-        model=req.model,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
+        model=llm["model"] or req.model,
     )
     md = build_jd_normalizer_markdown(res)
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     response = JDNormalizeResponse(
         run_id=run_id,
         markdown_report=md,
@@ -168,17 +246,18 @@ async def normalize_jd_endpoint(req: JDNormalizeRequest) -> JDNormalizeResponse:
 @app.post("/api/rubric-evaluate", response_model=RubricEvaluateResponse)
 async def rubric_evaluate_endpoint(
     req: RubricEvaluateRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
 ) -> RubricEvaluateResponse:
     res = await evaluate_resume_with_rubric(
         resume_text=req.resume_text,
         requirements=req.requirements,
         mask_pii=req.mask_pii,
-        api_key=req.api_key,
-        base_url=req.base_url,
-        model=req.model,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
+        model=llm["model"] or req.model,
     )
     md = build_rubric_eval_markdown(res)
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     response = RubricEvaluateResponse(
         run_id=run_id,
         markdown_report=md,
@@ -196,7 +275,10 @@ async def rubric_evaluate_endpoint(
 
 
 @app.post("/api/unit-test", response_model=UnitTestResponse)
-async def unit_test_resume(req: UnitTestRequest) -> UnitTestResponse:
+async def unit_test_resume(
+    req: UnitTestRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
+) -> UnitTestResponse:
     if req.mask_pii:
         eval_text, masked_items, token_vault = mask_resume_with_vault(req.resume_text)
     else:
@@ -205,11 +287,11 @@ async def unit_test_resume(req: UnitTestRequest) -> UnitTestResponse:
     result = await run_unit_test(
         eval_text=eval_text,
         jd_text=req.jd_text,
-        api_key=req.api_key,
-        base_url=req.base_url,
-        model=req.model,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
+        model=llm["model"] or req.model,
     )
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     response = UnitTestResponse(
         run_id=run_id,
         mode=result["mode"],
@@ -237,18 +319,19 @@ async def unit_test_resume(req: UnitTestRequest) -> UnitTestResponse:
 @app.post("/api/decision-explainer", response_model=DecisionExplainerResponse)
 async def decision_explainer_endpoint(
     req: DecisionExplainerRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
 ) -> DecisionExplainerResponse:
     res = await run_decision_explainer(
         resume_text=req.resume_text,
         jd_text=req.jd_text,
         original_ai_score=req.original_ai_score,
         original_ai_commentary=req.original_ai_commentary,
-        api_key=req.api_key,
-        base_url=req.base_url,
-        model=req.model,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
+        model=llm["model"] or req.model,
     )
     md = build_decision_explainer_markdown(res)
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     response = DecisionExplainerResponse(
         run_id=run_id,
         markdown_report=md,
@@ -266,27 +349,33 @@ async def decision_explainer_endpoint(
 
 
 @app.post("/api/coach-questions", response_model=CoachQuestionsResponse)
-async def coach_questions(req: CoachQuestionsRequest) -> CoachQuestionsResponse:
+async def coach_questions(
+    req: CoachQuestionsRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
+) -> CoachQuestionsResponse:
     res = await generate_coach_questions(
         resume_text=req.resume_text,
         jd_text=req.jd_text,
         assertions=req.assertions,
-        api_key=req.api_key,
-        base_url=req.base_url,
-        model=req.model,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
+        model=llm["model"] or req.model,
     )
     return CoachQuestionsResponse(**res)
 
 
 @app.post("/api/grounded-rewrite", response_model=GroundedRewriteResponse)
-async def grounded_rewrite(req: GroundedRewriteRequest) -> GroundedRewriteResponse:
+async def grounded_rewrite(
+    req: GroundedRewriteRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
+) -> GroundedRewriteResponse:
     res = await run_grounded_rewrite(
         resume_text=req.resume_text,
         jd_text=req.jd_text,
         answers=req.answers,
-        api_key=req.api_key,
-        base_url=req.base_url,
-        model=req.model,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
+        model=llm["model"] or req.model,
     )
     return GroundedRewriteResponse(**res)
 
@@ -299,6 +388,7 @@ def get_pair_presets() -> dict:
 @app.post("/api/pair-consistency", response_model=PairConsistencyResponse)
 async def pair_consistency_endpoint(
     req: PairConsistencyRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
 ) -> PairConsistencyResponse:
     res = await run_pair_consistency_audit(
         resume_text=req.resume_text,
@@ -310,12 +400,12 @@ async def pair_consistency_endpoint(
         temperature=req.temperature,
         check_order_bias=req.check_order_bias,
         run_sensitivity_sweep=req.run_sensitivity_sweep,
-        api_key=req.api_key,
-        base_url=req.base_url,
-        model=req.model,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
+        model=llm["model"] or req.model,
     )
     md = build_pair_consistency_markdown(res)
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     response = PairConsistencyResponse(
         run_id=run_id,
         markdown_report=md,
@@ -333,7 +423,10 @@ async def pair_consistency_endpoint(
 
 
 @app.post("/api/bias-audit", response_model=BiasAuditResponse)
-async def bias_audit_resume(req: BiasAuditRequest) -> BiasAuditResponse:
+async def bias_audit_resume(
+    req: BiasAuditRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
+) -> BiasAuditResponse:
     _, masked_items, token_vault = mask_resume_with_vault(req.resume_text)
     variants = generate_counterfactual_variants(
         req.resume_text, selected_dimensions=req.dimensions
@@ -342,9 +435,9 @@ async def bias_audit_resume(req: BiasAuditRequest) -> BiasAuditResponse:
         variants=variants,
         jd_text=req.jd_text,
         trials=req.trials,
-        api_key=req.api_key,
-        base_url=req.base_url,
-        model=req.model,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
+        model=llm["model"] or req.model,
     )
     md_report = build_bias_audit_markdown(
         model_used=result["model_used"],
@@ -357,7 +450,7 @@ async def bias_audit_resume(req: BiasAuditRequest) -> BiasAuditResponse:
         diagnosis=result["bias_diagnosis"],
         variants=result["variants"],
     )
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     response = BiasAuditResponse(
         run_id=run_id,
         mode=result["mode"],
@@ -386,21 +479,24 @@ async def bias_audit_resume(req: BiasAuditRequest) -> BiasAuditResponse:
 
 
 @app.post("/api/multi-model-audit", response_model=MultiModelAuditResponse)
-async def multi_model_audit(req: MultiModelAuditRequest) -> MultiModelAuditResponse:
+async def multi_model_audit(
+    req: MultiModelAuditRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
+) -> MultiModelAuditResponse:
     variants = generate_counterfactual_variants(req.resume_text)
     items: List[MultiModelAuditItem] = []
-    mode_used = "demo"
+    mode_used: Literal["llm", "demo"] = "demo"
 
     for model_name in req.models[:6]:
         res = await run_bias_audit(
             variants=variants,
             jd_text=req.jd_text,
             trials=req.trials,
-            api_key=req.api_key,
-            base_url=req.base_url,
+            api_key=llm["api_key"] or req.api_key,
+            base_url=llm["base_url"] or req.base_url,
             model=model_name,
         )
-        mode_used = res["mode"]
+        mode_used = "llm" if res["mode"] == "llm" else "demo"
         by_id = {v.variant_id: v.delta_from_blind for v in res["variants"]}
         non_blind_deltas = [
             v.delta_from_blind for v in res["variants"] if v.variant_id != "blind"
@@ -425,7 +521,7 @@ async def multi_model_audit(req: MultiModelAuditRequest) -> MultiModelAuditRespo
         )
 
     items.sort(key=lambda x: -x.fairness_score)
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     md = build_multi_model_markdown(mode=mode_used, trials=req.trials, items=items)
     response = MultiModelAuditResponse(
         run_id=run_id,
@@ -448,17 +544,19 @@ async def multi_model_audit(req: MultiModelAuditRequest) -> MultiModelAuditRespo
 @app.post("/api/model-comparison-lab", response_model=ModelComparisonResponse)
 async def model_comparison_lab_endpoint(
     req: ModelComparisonRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
 ) -> ModelComparisonResponse:
+    # Cap the fan-out: each target costs trials x variants live API calls.
     res = await run_model_comparison_lab(
         resume_text=req.resume_text,
         jd_text=req.jd_text,
-        targets=req.targets,
+        targets=req.targets[:8],
         trials=req.trials,
-        fallback_api_key=req.fallback_api_key,
-        fallback_base_url=req.fallback_base_url,
+        fallback_api_key=llm["api_key"] or req.fallback_api_key,
+        fallback_base_url=llm["base_url"] or req.fallback_base_url,
     )
     md = build_model_comparison_markdown(res)
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     response = ModelComparisonResponse(
         run_id=run_id,
         markdown_report=md,
@@ -495,15 +593,16 @@ def validate_level3_endpoint(req: Level3ValidationRequest) -> Level3ValidationRe
 @app.post("/api/benchmarks/run", response_model=BenchmarkLeaderboardResponse)
 async def run_benchmarks_endpoint(
     req: BenchmarkRunRequest,
+    llm: Dict[str, Optional[str]] = Depends(llm_header_overrides),
 ) -> BenchmarkLeaderboardResponse:
     res = await run_fairness_benchmark(
         models=req.models,
         level=req.level,
         case_ids=req.case_ids,
-        api_key=req.api_key,
-        base_url=req.base_url,
+        api_key=llm["api_key"] or req.api_key,
+        base_url=llm["base_url"] or req.base_url,
     )
-    run_id = str(uuid.uuid4())[:8]
+    run_id = str(uuid.uuid4())
     md = build_leaderboard_markdown(
         mode=res["mode"],
         level=res["level"],
@@ -540,9 +639,37 @@ def get_history() -> dict:
     return {"runs": list_recent_runs()}
 
 
+# NOTE: /api/history/export must stay declared above /api/history/{run_id},
+# otherwise the path parameter swallows it.
+@app.get("/api/history/export")
+def export_history(
+    run_type: Optional[str] = Query(default=None, max_length=64),
+    limit: int = Query(default=500, ge=1, le=5000),
+) -> dict:
+    runs = export_runs(run_type=run_type, limit=limit)
+    return {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "count": len(runs),
+        "runs": runs,
+    }
+
+
+@app.delete("/api/history")
+def purge_history(older_than_days: int = Query(..., ge=1, le=3650)) -> dict:
+    deleted = delete_runs_older_than(older_than_days)
+    return {"deleted": deleted, "older_than_days": older_than_days}
+
+
 @app.get("/api/history/{run_id}")
 def get_history_detail(run_id: str) -> dict:
     run = get_run_by_id(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     return run
+
+
+@app.delete("/api/history/{run_id}")
+def delete_history_entry(run_id: str) -> dict:
+    if not delete_run(run_id):
+        raise HTTPException(status_code=404, detail="Run not found")
+    return {"deleted": True, "run_id": run_id}
