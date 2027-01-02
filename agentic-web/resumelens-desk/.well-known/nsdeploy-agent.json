@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "resumelens_desk",
+  "front_man": "resumelens_coordinator",
+  "available": false,
+  "reason": "This is a static bundle; peer sites query ResumeLens via its CORS ActionBridge, and standalone stdio MCP is shipped in backend/app/mcp_server.py."
+}

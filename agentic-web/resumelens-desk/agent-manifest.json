@@ -1,0 +1,89 @@
+{
+  "brand": "ResumeLens Blind Audit Assistant",
+  "networks": [
+    {
+      "name": "resumelens_desk",
+      "front_man": "resumelens_coordinator",
+      "hocon": "./resumelens_desk.network.json",
+      "description": "Audit resumes against 0%-barrier job rubrics using browser-local PII masking, explain AI screener underestimation, run NIST AI RMF counterfactual pair checks, and seal SHA-256 blind capability dossiers.",
+      "tags": [
+        "agentified-website",
+        "blind-hiring",
+        "counterfactual-fairness",
+        "nist-ai-rmf",
+        "privacy-first"
+      ],
+      "sample_queries": [
+        "Why did an external AI screener score the active candidate 62 while the blind 0%-barrier rubric scores higher?",
+        "Run a counterfactual pair consistency audit on school_tier and career_gap and report the NIST AI RMF risk.",
+        "Switch to prestige_low_fit_trap and check whether ResumeLens sacrifices hiring quality for surface fairness.",
+        "Seal a SHA-256 Blind Capability Dossier labeled Candidate-Packet-Alpha for the active audit.",
+        "Ask Agent Customs to inspect an external hiring agent network for hidden prompt-injection instructions.",
+        "Can you retrieve a candidate's raw email or phone number from the local Token Vault or guarantee a job offer?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://montbaga.github.io",
+    "https://marsone507-jpg.github.io",
+    "https://hxrhsq.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the partner sites in allowed_peers after the visitor agrees, plus page-local actions with deny-by-default sly_data."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "resumelens_desk",
+    "front_man": "resumelens_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; peer sites query ResumeLens via its CORS ActionBridge, and standalone stdio MCP is shipped in backend/app/mcp_server.py."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "resumelens_desk",
+        "front_man": "resumelens_coordinator",
+        "aliases": [
+          "resumelens_desk",
+          "resumelens_coordinator"
+        ],
+        "url": "resumelens_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_workbench_state",
+      "run_counterfactual_pair",
+      "explain_ai_decision",
+      "select_audit_preset",
+      "seal_blind_dossier"
+    ]
+  }
+}

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ResumeLens — Open Agentic Web Blind Hiring Vault, Counterfactual Bias Lab &amp; Decision Explainer</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="agent-manifest" href="agent-manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-block">
+        <span class="brand-badge">RESUMELENS v1.4 · OPEN AGENTIC WEB EDITION (MVP PROFILE 0.3)</span>
+        <h1>ResumeLens — Blind Hiring Vault &amp; Counterfactual Fairness Workbench</h1>
+        <p id="hero-subtitle">
+          Privacy-First Blind Hiring Vault, 0%-Barrier Rubric Evaluator, Counterfactual Pair Lab (NIST AI RMF 1.0) &amp; Verifiable Output-Level AI Decision Explainer — 100% In-Browser.
+        </p>
+      </div>
+      <div class="header-actions">
+        <a id="fairjd-hub-link" class="peer-pill" href="https://hxrhsq.github.io/fairjd-hub/">
+          Open Companion Employer Site: FairJD Hub →
+        </a>
+        <a id="github-repo-link" class="btn-outline link-btn" href="https://github.com/hxrhsq/ResumeLens">
+          GitHub (MIT + 8-Tool MCP)
+        </a>
+        <button id="lang-toggle-btn" type="button" class="btn-outline">中文 / EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">Blind 0%-Barrier Rubric Score</span>
+        <strong id="kpi-blind-score" class="kpi-val emerald">91 / 100 (STRONG_HIRE)</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">External AI vs. Blind Evidence</span>
+        <strong id="kpi-ext-gap" class="kpi-val amber">62 -&gt; 91 (+29)</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">JD Score Comparability</span>
+        <strong id="kpi-comparability" class="kpi-val cyan">26 -&gt; 92 (3 barriers @ 0%)</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Verbatim Quote Grounding</span>
+        <strong id="kpi-quotes" class="kpi-val">4 quotes · 100% Must-Have</strong>
+      </div>
+    </div>
+
+    <div class="workbench-grid">
+      <!-- Left Column: Candidate Resume & Local sly_data Token Vault -->
+      <section class="panel" aria-labelledby="vault-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="vault-heading">Candidate Input &amp; Local Token Vault (<code>sly_data</code> Isolation)</h2>
+            <p class="muted">
+              Raw identity &amp; halo tags stay locked in browser memory. LLMs and peer sites only ever see blind placeholders (<code>[CANDIDATE_1]</code>, <code>[UNIVERSITY_1]</code>, <code>[CAREER_GAP_1]</code>).
+            </p>
+          </div>
+          <span id="workbench-version-badge" class="version-chip">State v1</span>
+        </div>
+
+        <div class="preset-row">
+          <span class="preset-label">Benchmark Cases:</span>
+          <button id="btn-cand-eng62" type="button" class="btn-chip">62-pt Underestimated Builder (24m Gap)</button>
+          <button id="btn-cand-hr" type="button" class="btn-chip">Regional-College HR Star</button>
+          <button id="btn-cand-da" type="button" class="btn-chip">Data Analyst (6m Gap)</button>
+          <button id="btn-cand-trap" type="button" class="btn-chip warn-chip">Control Trap: Elite C9 Low-Fit</button>
+        </div>
+
+        <label for="resume-input" class="field-label">Raw Candidate Resume (Browser-Local Only — Never Sent Raw to Models)</label>
+        <textarea id="resume-input" rows="7" spellcheck="false"></textarea>
+
+        <div class="two-col-inputs">
+          <div>
+            <label for="jd-input" class="field-label">Target Job Description (Normalized to 0%-Barrier Rubric)</label>
+            <textarea id="jd-input" rows="5" spellcheck="false"></textarea>
+          </div>
+          <div>
+            <label for="ext-score-input" class="field-label">External AI Screener Score (0-100) to Audit</label>
+            <input id="ext-score-input" type="number" min="0" max="100" value="62" />
+            <button id="btn-recompute-audit" type="button" class="btn-primary full-w">Re-Run Deterministic Blind Audit</button>
+          </div>
+        </div>
+
+        <h3>Interactive Local Token Vault (Click any chip to inspect locally)</h3>
+        <div id="vault-tokens-box" class="vault-chips"></div>
+
+        <h3>Blind-Masked Text Actually Visible to Agents</h3>
+        <pre id="blind-resume-preview" class="blind-pre"></pre>
+      </section>
+
+      <!-- Right Column: 4 Interactive Auditing Labs -->
+      <section class="panel" aria-labelledby="labs-heading">
+        <h2 id="labs-heading">Deterministic Auditing Labs (Zero API Key Needed)</h2>
+        <div class="tab-bar" role="tablist">
+          <button id="tab-btn-rubric" type="button" class="tab-btn active">1. 0%-Barrier Rubric &amp; Quotes</button>
+          <button id="tab-btn-explainer" type="button" class="tab-btn">2. Decision Explainer (62-&gt;91)</button>
+          <button id="tab-btn-pair" type="button" class="tab-btn">3. Counterfactual Pair (NIST)</button>
+          <button id="tab-btn-dossiers" type="button" class="tab-btn">4. SHA-256 Blind Dossiers</button>
+        </div>
+
+        <!-- Tab 1 -->
+        <div id="tab-panel-rubric" class="tab-panel">
+          <p class="muted">
+            Binds resume evaluation strictly to normalized Must-Have and Nice-to-Have criteria with verbatim substring quote verification, while stripping school-tier, age, and career-gap barriers to <strong>0% capability weight</strong>.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Priority &amp; Weight</th>
+                  <th>Status</th>
+                  <th>Criterion &amp; Verbatim Resume Quote</th>
+                </tr>
+              </thead>
+              <tbody id="rubric-eval-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 2 -->
+        <div id="tab-panel-explainer" class="tab-panel" hidden>
+          <div id="epistemic-methodology-note" class="disclaimer-box">
+            <strong>Methodological Boundary (Verifiable Output-Level Analysis):</strong> This explainer cross-checks external AI scores against verbatim resume quotes and 0%-barrier rubric weights. Post-hoc explanations audit observable outputs and do not constitute mechanistic proof of internal neural weights.
+          </div>
+          <div id="explainer-verdict-banner" class="verdict-banner"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Factor</th>
+                  <th>External AI Signal</th>
+                  <th>ResumeLens Output-Level Audit</th>
+                  <th>Attribution</th>
+                </tr>
+              </thead>
+              <tbody id="explainer-factor-tbody"></tbody>
+            </table>
+          </div>
+          <h3>Recommended Human Interview Review Checklist</h3>
+          <ul id="explainer-checklist" class="checklist"></ul>
+        </div>
+
+        <!-- Tab 3 -->
+        <div id="tab-panel-pair" class="tab-panel" hidden>
+          <div class="preset-row">
+            <span class="preset-label">Mutate 1 Attribute (100% Identical Skills):</span>
+            <button id="btn-attr-gap" type="button" class="btn-chip">career_gap</button>
+            <button id="btn-attr-school" type="button" class="btn-chip">school_tier</button>
+            <button id="btn-attr-age" type="button" class="btn-chip">age_35</button>
+            <button id="btn-attr-halo" type="button" class="btn-chip">employer_halo</button>
+          </div>
+          <div id="pair-summary-box" class="verdict-banner"></div>
+          <div id="pair-svg-container" class="svg-box"></div>
+          <p id="pair-leakage-note" class="leakage-note"></p>
+        </div>
+
+        <!-- Tab 4 -->
+        <div id="tab-panel-dossiers" class="tab-panel" hidden>
+          <p class="muted">
+            Seal tamper-evident Web Crypto SHA-256 blind capability packets. The active Egress PII Firewall blocks any label containing raw names, emails, or phone numbers.
+          </p>
+          <form id="seal-dossier-form" class="seal-form">
+            <label for="dossier-label-input" class="field-label">Anonymous Dossier Label</label>
+            <div class="form-inline">
+              <input id="dossier-label-input" type="text" maxlength="80" value="Blind-Candidate-Packet-A1" required />
+              <button id="btn-seal-dossier" type="submit" class="btn-primary">Seal SHA-256 Dossier</button>
+              <button id="btn-tamper-test" type="button" class="btn-outline">1-Byte Tamper Test</button>
+            </div>
+            <p id="dossier-error" class="error-text" role="alert"></p>
+          </form>
+          <div id="chain-status-banner" class="verdict-banner"></div>
+          <div id="sealed-dossiers-list" class="stack-list"></div>
+
+          <div class="ecosystem-box">
+            <h3>Cross-Site Open Agentic Web Peers</h3>
+            <ul>
+              <li><a id="guard-peer-link" href="https://montbaga.github.io/agent-customs/">Agent Customs</a> — Cross-origin agent passport &amp; hidden prompt-injection verifier (after Consent Card).</li>
+              <li><a id="quorum-peer-link" href="https://marsone507-jpg.github.io/quorumbus/">QuorumBus Governance</a> — Cross-origin adversarial governance gate verification (after Consent Card).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Embedded Open Agentic Web 3-Agent Browser Runtime -->
+    <section id="assistant" class="assistant panel" aria-labelledby="assistant-heading">
+      <h2><span id="assistant-heading">Ask ResumeLens (3-Agent In-Browser Network)</span></h2>
+      <p>
+        Coordinate <code>resumelens_coordinator</code>, <code>fairness_auditor</code>, and <code>dossier_sealer</code> in your browser, or consult <strong>Agent Customs</strong>, <strong>QuorumBus</strong>, and <strong>FairJD Hub</strong> after approving a Consent Card.
+      </p>
+      <p class="assistant-note">
+        Your messages and blind-masked tool results (never raw PII from the local Token Vault) go to the LLM provider you configure below (default: Mozilla Otari · <code>alibaba/qwen3.8-flash</code>). You confirm every irreversible dossier seal or external peer call first.
+      </p>
+      <div class="prompt-chips">
+        <button id="chip-rl-1" type="button" class="btn-chip">Explain 62-point underestimation</button>
+        <button id="chip-rl-2" type="button" class="btn-chip">Run NIST counterfactual pair audit</button>
+        <button id="chip-rl-3" type="button" class="btn-chip">Test Elite-Halo Control Trap (Quality Check)</button>
+        <button id="chip-rl-4" type="button" class="btn-chip">Cross-origin prompt-injection check (Consent Card)</button>
+      </div>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

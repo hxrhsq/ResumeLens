@@ -1,0 +1,86 @@
+{
+  "brand": "FairJD Hub Assistant",
+  "networks": [
+    {
+      "name": "fairjd_hub",
+      "front_man": "fairjd_coordinator",
+      "hocon": "./fairjd_hub.network.json",
+      "description": "Normalize raw job descriptions into verifiable Must-Have and Nice-to-Have criteria, strip non-competency barriers to 0% weight, and publish SHA-256 certified rubrics on FairJD Hub.",
+      "tags": [
+        "agentified-website",
+        "fair-hiring",
+        "jd-normalizer",
+        "nist-ai-rmf"
+      ],
+      "sample_queries": [
+        "List the certified 0%-barrier job rubrics on FairJD Hub and compare their Must-Have criteria.",
+        "Switch the active JD template to data_analyst and explain which non-competency barriers were stripped to 0% weight.",
+        "Audit a raw JD that asks for a 985 university degree, age under 28, strong communication skills, and SQL window functions.",
+        "Publish the active normalized rubric to the Certified FairJD Registry for Acme People Ops.",
+        "Ask Agent Customs to inspect an external hiring agent network before linking to it.",
+        "Can you issue a legally binding EEOC compliance ruling or run criminal background checks on candidates?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://montbaga.github.io",
+    "https://marsone507-jpg.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the partner sites in allowed_peers after the visitor agrees, plus page-local actions."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "fairjd_hub",
+    "front_man": "fairjd_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; peer sites query FairJD Hub via its CORS ActionBridge."
+  },
+  "theme": {
+    "primary": "#047857"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "fairjd_hub",
+        "front_man": "fairjd_coordinator",
+        "aliases": [
+          "fairjd_hub",
+          "fairjd_coordinator"
+        ],
+        "url": "fairjd_hub"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_hub_state",
+      "audit_raw_jd",
+      "select_role_template",
+      "publish_certified_rubric"
+    ]
+  }
+}

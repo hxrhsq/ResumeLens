@@ -1,0 +1,14 @@
+{
+  "name": "@resumelens/blind-guard",
+  "version": "1.4.0",
+  "description": "Zero-dependency browser & Node ESM toolkit for Open Agentic Web blind hiring vaults, 0%-barrier JD normalization, counterfactual pair auditing (NIST AI RMF), and egress PII screening.",
+  "type": "module",
+  "main": "./resumelens-guard.mjs",
+  "exports": {
+    ".": "./resumelens-guard.mjs"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

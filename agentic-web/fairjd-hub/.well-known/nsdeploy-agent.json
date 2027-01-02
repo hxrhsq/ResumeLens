@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "fairjd_hub",
+  "front_man": "fairjd_coordinator",
+  "available": false,
+  "reason": "This is a static bundle; peer sites query FairJD Hub via its CORS ActionBridge."
+}

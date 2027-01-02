@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "resumelens_desk",
+      "front_man": "resumelens_coordinator",
+      "aliases": [
+        "resumelens_desk",
+        "resumelens_coordinator"
+      ],
+      "url": "resumelens_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

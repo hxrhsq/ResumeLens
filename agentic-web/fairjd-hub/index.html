@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FairJD Hub — Open Agentic Web Job Requirement Normalizer &amp; 0%-Barrier Rubric Registry</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="agent-manifest" href="agent-manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-block">
+        <span class="brand-badge">FAIRJD HUB · EMPLOYER STANDARDS NODE</span>
+        <h1>FairJD Hub — Job Requirement Normalizer</h1>
+        <p id="hero-subtitle">
+          Open Agentic Web Employer Rubric Registry — Decompose JDs into verifiable Must-Have &amp; Nice-to-Have criteria and strip non-competency barriers (school prestige, age caps, career-gap bans) to 0% weight.
+        </p>
+      </div>
+      <div class="header-actions">
+        <a id="resumelens-desk-link" class="peer-pill" href="https://hxrhsq.github.io/ResumeLens/">
+          Switch to Candidate Blind Vault (ResumeLens) →
+        </a>
+        <button id="lang-toggle-btn" type="button" class="btn-outline">中文 / EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <section class="panel" aria-labelledby="normalizer-heading">
+      <div class="panel-header">
+        <div>
+          <h2 id="normalizer-heading">1. Live Job Requirement Normalizer (Zero API Key Required)</h2>
+          <p id="hub-policy-note" class="muted">
+            Policy: Educational pedigree filters ("985 / Top-50 preferred"), chronological age caps, employer brand halos, and blanket career-gap bans cannot be treated directly as capability evidence and are assigned 0% weight.
+          </p>
+        </div>
+        <span id="draft-version-badge" class="version-chip">Draft v1</span>
+      </div>
+
+      <div class="preset-row">
+        <span class="preset-label">Role Presets:</span>
+        <button id="btn-role-hr" type="button" class="btn-chip">HR Specialist (985 &amp; Age Barrier)</button>
+        <button id="btn-role-da" type="button" class="btn-chip">Business Data Analyst (Big-Tech &amp; Gap Ban)</button>
+        <button id="btn-role-ai" type="button" class="btn-chip">AI Product Engineer (MCP &amp; Evaluation)</button>
+      </div>
+
+      <label for="jd-input" class="field-label">Raw Job Description (Editable)</label>
+      <textarea id="jd-input" rows="8" spellcheck="false"></textarea>
+      <div class="action-row">
+        <button id="btn-normalize-draft" type="button" class="btn-primary">Normalize Current JD &amp; Strip Non-Competency Barriers</button>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <span class="metric-label">Cross-Model Comparability</span>
+          <strong id="metric-comparability" class="metric-value accent">22 -&gt; 96</strong>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Must-Have Criteria</span>
+          <strong id="metric-must" class="metric-value">3</strong>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Nice-to-Have Bonus</span>
+          <strong id="metric-nice" class="metric-value">1</strong>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">0%-Weight Barriers Stripped</span>
+          <strong id="metric-barriers" class="metric-value warn">4</strong>
+        </div>
+      </div>
+
+      <h3>Intercepted Non-Competency Barriers (0% Capability Weight)</h3>
+      <div id="barrier-warnings-list" class="stack-list"></div>
+
+      <h3>Normalized Weighted Job Rubric</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Category</th>
+              <th>Weight</th>
+              <th>Verifiable Criterion &amp; Evidence Rule</th>
+            </tr>
+          </thead>
+          <tbody id="rubric-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="registry-heading">
+      <h2 id="registry-heading">2. Certified 0%-Barrier Rubric Registry (Public ActionBridge)</h2>
+      <p class="muted">
+        Any external Open Agentic Website can query these certified rubrics across origins via FairJD Hub's read-only <code>bridge/action-bridge.html</code> (<code>callerOrigins: ["*"]</code>).
+      </p>
+
+      <form id="publish-rubric-form" class="seal-form">
+        <label for="publisher-org-input" class="field-label">Publish Active Normalized Rubric with SHA-256 Certificate</label>
+        <div class="form-inline">
+          <input id="publisher-org-input" type="text" maxlength="80" placeholder="e.g., Acme People Operations" value="Open Talent Standards Guild" required />
+          <button id="btn-publish-rubric" type="submit" class="btn-primary">Certify &amp; Publish Rubric</button>
+        </div>
+        <p id="publish-error" class="error-text" role="alert"></p>
+        <p id="latest-receipt-banner" class="receipt-banner"></p>
+      </form>
+
+      <div id="certified-registry-list" class="stack-list"></div>
+
+      <div class="ecosystem-box">
+        <h3>Connected Open Agentic Web Peers</h3>
+        <ul>
+          <li>
+            <a id="guard-peer-link" href="https://montbaga.github.io/agent-customs/">Agent Customs</a>
+            — Cross-origin agent network passport &amp; hidden-instruction verifier (after Consent Card).
+          </li>
+          <li>
+            <a id="quorum-peer-link" href="https://marsone507-jpg.github.io/quorumbus/">QuorumBus Governance</a>
+            — Cross-origin adversarial governance review peer (after Consent Card).
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="assistant" class="assistant panel full-span" aria-labelledby="assistant-heading">
+      <div class="assistant-top">
+        <div>
+          <h2 id="assistant-heading">Ask FairJD Hub (2-Agent Browser Network)</h2>
+          <p>Inspect certified 0%-barrier job rubrics, normalize raw JDs, seal a SHA-256 certified rubric, or consult cross-origin security peers on your own AI key.</p>
+          <p class="assistant-note">Your messages and the page data read by tools go to the LLM provider you choose in AI model settings below (default: Mozilla Otari · <code>alibaba/qwen3.8-flash</code>). You confirm any irreversible action or cross-site peer call before it happens.</p>
+        </div>
+      </div>
+      <div class="prompt-chips">
+        <button id="chip-q1" type="button" class="btn-chip">Compare certified rubrics</button>
+        <button id="chip-q2" type="button" class="btn-chip">Switch to Data Analyst &amp; explain 0% barriers</button>
+        <button id="chip-q3" type="button" class="btn-chip">Cross-site check via Agent Customs</button>
+      </div>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
